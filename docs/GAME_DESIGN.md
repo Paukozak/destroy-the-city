@@ -1,6 +1,7 @@
 # Destroy the City: Game Design
 
 Status legend used in this document:
+
 - **FIXED**: decided by the designer. Do not change without asking.
 - **PROPOSED**: drafted to unblock the engine. The designer can change it. If something here
   feels wrong while building, ask instead of silently changing it.
@@ -28,6 +29,7 @@ One scored attempt per user per day. Practice runs (not scored) are allowed on t
 Board: 12x12 cells (FIXED), coordinates (row, col), row-major order.
 
 Cell state (PROPOSED):
+
 - element: one of the elements below, or empty ground
 - status: `intact` | `burning` | `destroyed` (a destroyed cell becomes Ruins)
 - wet: boolean. Wet cells cannot be ignited. Wetness lasts the whole day and never
@@ -39,6 +41,7 @@ between ticks (FIXED).
 
 Tick order (FIXED, see section 12 Q5 and Q6), all cells processed in row-major order and
 updated simultaneously:
+
 1. Burning cells advance their timer.
 2. Intact, dry, flammable cells check ignition: they ignite if the number of burning
    orthogonal neighbors is at least their ignition threshold. Wind adds extra reach
@@ -52,22 +55,27 @@ Determinism (FIXED): no randomness, no time, no environment. Same input, same ou
 
 ## 4. Elements (PROPOSED)
 
-| Element | Ignites when | Burns for | When destroyed | Value |
-|---|---|---|---|---|
-| Tree | 1 burning neighbor | 1 tick | nothing | 1 |
-| House | 1 burning neighbor | 2 ticks | nothing | 2 |
-| Tower | 2 burning neighbors | 3 ticks | nothing | 5 |
-| Hospital | 2 burning neighbors | 2 ticks | nothing | 5 |
-| Tank | 1 burning neighbor or blast ring | 1 tick | explodes: ring of 8 neighbors | 3 |
-| Depot | 2 burning neighbors (not by blast ring) | 2 ticks | big explosion: 5x5 area | 6 |
-| Water tower | 2 burning neighbors | 1 tick | floods: its 8 neighbors become wet | 3 |
-| Road | never | n/a | n/a | 0 |
-| Pond | never | n/a | n/a | 0 |
-| Ruins | never | n/a | n/a | 0 |
+| Element     | Ignites when                            | Burns for | When destroyed                     | Value |
+| ----------- | --------------------------------------- | --------- | ---------------------------------- | ----- |
+| Tree        | 1 burning neighbor                      | 1 tick    | nothing                            | 1     |
+| House       | 1 burning neighbor                      | 2 ticks   | nothing                            | 2     |
+| Tower       | 2 burning neighbors                     | 3 ticks   | nothing                            | 5     |
+| Hospital    | 2 burning neighbors                     | 2 ticks   | nothing                            | 5     |
+| Tank        | 1 burning neighbor or blast ring        | 1 tick    | explodes: ring of 8 neighbors      | 3     |
+| Depot       | 2 burning neighbors (not by blast ring) | 2 ticks   | big explosion: 5x5 area            | 6     |
+| Water tower | 2 burning neighbors                     | 1 tick    | floods: its 8 neighbors become wet | 3     |
+| Road        | never                                   | n/a       | n/a                                | 0     |
+| Pond        | never                                   | n/a       | n/a                                | 0     |
+| Ruins       | never                                   | n/a       | n/a                                | 0     |
 
 Notes:
+
 - Road is a firebreak. Fire does not cross it by contact.
-- Pond is fireproof. Its 8 neighbors start the day wet.
+- Pond is fireproof and works as a wall, just like Road: fire does not cross it by contact.
+  Nothing starts the day wet. A building next to a pond burns as usual when the fire reaches
+  it from another side (CHANGED: ponds used to wet their 8 neighbors).
+- Level design rule: water is never a lone cell. Draw it as a river or a lake of 3 or more
+  connected cells (it may run off the board edge). days.test.ts checks this for every day.
 - Ruins come from destroyed cells and may also be placed in the starting map as obstacles.
 - Explosions: only a DESTROYED explosive detonates (FIXED). A burning one does not.
 - A blast ring ignites dry flammable cells but does not ignite wet cells (FIXED).
@@ -85,18 +93,19 @@ Notes:
 
 Tools are applied at tick 0 in this fixed order: Rain, Bulldozer, Wind, Meteor, Spark.
 
-| Tool | Effect |
-|---|---|
-| Spark | Ignites 1 chosen cell if it is flammable, dry and intact. |
-| Meteor | Instantly destroys a 2x2 area. Destroyed cells trigger their destroy effects. |
-| Rain | Makes a 3x3 area wet. |
-| Bulldozer | Turns a straight line of 3 cells into Ruins without burning. Acts as a firebreak. |
-| Wind | Picks one direction (N, E, S, W). Each burning cell also counts as a burning neighbor for the cell 2 tiles away in that direction. Fire can jump a 1-cell road. |
+| Tool      | Effect                                                                                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spark     | Ignites 1 chosen cell if it is flammable, dry and intact.                                                                                                       |
+| Meteor    | Instantly destroys a 2x2 area. Destroyed cells trigger their destroy effects.                                                                                   |
+| Rain      | Makes a 3x3 area wet.                                                                                                                                           |
+| Bulldozer | Turns a straight line of 3 cells into Ruins without burning. Acts as a firebreak.                                                                               |
+| Wind      | Picks one direction (N, E, S, W). Each burning cell also counts as a burning neighbor for the cell 2 tiles away in that direction. Fire can jump a 1-cell road. |
 
 Each day defines a fixed loadout of 3 tool uses (FIXED: 3 per day). The loadout always includes
 at least one fire source (Spark or Meteor) so a solution exists.
 
 Placements (FIXED, Q4). Coordinates are (row, col), 0-based, row 0 at the top:
+
 - Spark: any cell. Ignites it directly, even a Tower or Depot, with no neighbor threshold (Q8).
 - Meteor: the chosen cell is the top-left of the 2x2. The 2x2 must fit on the board.
 - Rain: the chosen cell is the center of the 3x3. It is clipped at the board edges.
@@ -106,6 +115,16 @@ Placements (FIXED, Q4). Coordinates are (row, col), 0-based, row 0 at the top:
 - Each loadout tool is used at most once, and fewer than 3 placements are allowed (practice).
   Any invalid placement makes the whole submission invalid: the engine returns errors and
   nothing is simulated, and the server rejects it.
+
+Footprint (FIXED): `footprint(placement)` in `src/shared/sim/footprint.ts` returns the cells a
+placement covers (row-major, clipped to the board) and whether it fits. The engine applies Rain,
+Bulldozer and Meteor with that same function, and the client draws its preview with it, so the
+preview always equals what happens.
+
+Interface helper (FIXED): `fitPlacement(tool, row, col, orientation)` moves the anchor just enough
+for the footprint to fit, so the player taps the cell they want to hit and never has to aim at a
+corner. The tapped cell is always inside the footprint. It is only a convenience for the client:
+the engine still rejects invalid placements.
 
 Bulldozer (FIXED, Q2): bulldozed cells become Ruins, give no points and trigger no effects
 (a bulldozed Tank does not explode, a bulldozed Water tower does not flood). They count as NOT
@@ -117,6 +136,7 @@ neighboring fire"). It only counts toward ignition; it does not make explosions 
 ## 6. Missions (PROPOSED)
 
 Each day has one mission, for example:
+
 - Destroy at least N houses.
 - Destroy every Tank.
 - Destroy the Tower while the Hospital survives.
@@ -125,6 +145,7 @@ Each day has one mission, for example:
 A mission is pass or fail. Passing keeps the streak.
 
 Mission types in the engine (FIXED, Q7):
+
 - `destroyCount`: destroy at least N cells of one element.
 - `destroyAll`: destroy every cell of one element.
 - `destroyAndSurvive`: destroy every cell of one element while every cell of another element
@@ -136,6 +157,11 @@ Mission types in the engine (FIXED, Q7):
 "Buildings" are House, Tower, Hospital, Tank, Depot and Water tower. A Tree is not a building
 (it still scores its Value). A bulldozed building still counts in the denominator of a
 percentage mission, and counts as NOT destroyed for every "destroy" mission.
+
+Live progress (FIXED): `evaluateMission` can be called on any frame. For `destroyAndSurvive` it
+also returns `survivorsLost`, the number of cells that had to survive and no longer hold their
+original element (destroyed or bulldozed). 0 means they are all safe so far. The client uses it to
+show the "save" part of the mission without re-implementing the rule.
 
 The day validator rejects a mission that cannot be played: for example `destroyAll` Tank on a map
 with no Tanks, a count above what the map holds, or a percent outside 1 to 100. Such a day never
@@ -159,10 +185,11 @@ Ties are fine. The server computes the score by re-running the shared simulation
 ## 9. Community features (PROPOSED)
 
 Redis keeps:
+
 - Per day: one result per user (score, mission result, placements).
 - Per day: heatmap counters, how many players placed a tool on each cell.
 - Per user: current streak and best streak.
-Plus a shareable comment card with the result.
+  Plus a shareable comment card with the result.
 
 ## 10. Onboarding (FIXED)
 
@@ -179,17 +206,17 @@ flame icon. Mobile first: cells around 28px.
 
 Decided by the designer while building the engine in `src/shared/sim/`. Each one has a test.
 
-| # | Decision |
-|---|---|
-| Q1 | Explosions (Tank ring, Depot 5x5) only ignite dry, intact, flammable cells. They ignore the neighbor threshold. They never ignite a Depot, not even the 5x5 of another Depot. |
-| Q2 | Bulldozed cells become Ruins, give no points, trigger no effects, count as NOT destroyed. They still count in the denominator of percentage missions. |
-| Q3 | Road, Pond, Ruins and empty ground are immune to Meteor and Bulldozer. |
-| Q4 | Placement geometry as in section 5. Invalid placements invalidate the whole submission. |
-| Q5 | A cell ignited in tick t burns from the end of t. It counts as a burning neighbor in the ignition check of each of its next N ticks (N = burn ticks), and is destroyed at the end of the N-th. So a Tree lit in tick t can light neighbors in tick t+1 and is destroyed in t+1. No effect is pending between ticks. |
-| Q6 | Within a tick, all floods resolve first, then all explosion ignitions. A cell already ignited by a neighbor in that tick keeps burning even if a flood wets it later in the same tick. Wetness never extinguishes. |
-| Q7 | Mission types and the "building" definition as in section 6. "Survives" = still holds its original element. Impossible missions are rejected by the day validator. |
-| Q8 | Spark ignites any flammable, dry, intact cell directly, with no neighbor threshold. |
-| Q9 | Wind counts as neighboring fire for every element, including the Depot. |
+| #   | Decision                                                                                                                                                                                                                                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Explosions (Tank ring, Depot 5x5) only ignite dry, intact, flammable cells. They ignore the neighbor threshold. They never ignite a Depot, not even the 5x5 of another Depot.                                                                                                                                       |
+| Q2  | Bulldozed cells become Ruins, give no points, trigger no effects, count as NOT destroyed. They still count in the denominator of percentage missions.                                                                                                                                                               |
+| Q3  | Road, Pond, Ruins and empty ground are immune to Meteor and Bulldozer.                                                                                                                                                                                                                                              |
+| Q4  | Placement geometry as in section 5. Invalid placements invalidate the whole submission.                                                                                                                                                                                                                             |
+| Q5  | A cell ignited in tick t burns from the end of t. It counts as a burning neighbor in the ignition check of each of its next N ticks (N = burn ticks), and is destroyed at the end of the N-th. So a Tree lit in tick t can light neighbors in tick t+1 and is destroyed in t+1. No effect is pending between ticks. |
+| Q6  | Within a tick, all floods resolve first, then all explosion ignitions. A cell already ignited by a neighbor in that tick keeps burning even if a flood wets it later in the same tick. Wetness never extinguishes.                                                                                                  |
+| Q7  | Mission types and the "building" definition as in section 6. "Survives" = still holds its original element. Impossible missions are rejected by the day validator.                                                                                                                                                  |
+| Q8  | Spark ignites any flammable, dry, intact cell directly, with no neighbor threshold.                                                                                                                                                                                                                                 |
+| Q9  | Wind counts as neighboring fire for every element, including the Depot.                                                                                                                                                                                                                                             |
 
 Map format of a day (`Day.map`): 12 strings of 12 characters.
 `.` ground, `t` tree, `h` house, `T` tower, `H` hospital, `k` tank, `D` depot, `w` water tower,
@@ -198,3 +225,22 @@ Map format of a day (`Day.map`): 12 strings of 12 characters.
 Output of `simulate(day, placements)`: either `{ ok: false, errors }`, or `{ ok: true, frames, stats }`.
 Frame 0 is the board after the tools, then one frame per tick. Each frame lists what changed
 (ignited, destroyed, bulldozed, wetted, blasts) so the client can animate it.
+
+## 13. Board interface decisions (FIXED)
+
+How the player places tools in `src/client/game.tsx`. All of it is interface only: the rules stay in
+`src/shared/sim/`.
+
+- The tool bar shows the day's loadout, each tool once. A placed tool is greyed out until undone.
+- Tap a tool, then tap the board: the footprint preview appears (built with `fitPlacement` and
+  `footprint`). Tapping ANY cell of the preview confirms it. Tapping outside the preview moves it.
+  A clear Cancel button drops the preview. Tapping the selected tool again also cancels.
+- The Bulldozer has an `h` / `v` toggle that rotates the preview in place.
+- Wind has no cell: it shows four arrows. Tap one to preview it, tap the same arrow again to confirm.
+- Undo cancels the preview first, then removes the last placement. Before Go only.
+- Go needs at least one fire source (Spark or Meteor) placed. Using fewer than 3 tools is fine.
+- After a run, Try again KEEPS the placements so they can be adjusted. Clear removes them all.
+- Tapping a cell with no tool selected inspects it: one sentence built from `ELEMENT_RULES`.
+- Playback: one tick per step, with a Fast button and a Skip button that jumps to the result.
+- Hidden dev mode: 5 quick taps on the title bar toggle a practice mode with all 5 tools. It is
+  client only, never scored, and its runs can never be sent to the server.

@@ -1,0 +1,935 @@
+/*
+ * Destroy the City: game screen.
+ * The window, text and buttons use the 6-color palette (CLAUDE.md "Visual reference"). The
+ * board uses the thumbnail sprites plus a muted cool-gray floor. Flat fills, no shadows, no
+ * gradients. All the decorative motion below (sway, flames, embers, smoke, cars, pulse) is
+ * switched off by prefers-reduced-motion at the end of this file.
+ */
+:root {
+  --navy-dark: #120c33;
+  --navy: #1b1446;
+  --purple: #3c2a8f;
+  --orange: #f47b2a;
+  --teal: #5ed4c6;
+  --cream: #f1e3c2;
+  /* Board floor: a dark night city, muted on purpose (see GROUND_COLORS in sprites.ts). */
+  --pave: #120c33;
+  /* The same floor, pulled a little toward blue where it is wet (WET_TINT in sprites.ts). */
+  --pave-wet: #122055;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--navy-dark);
+}
+
+/* No fallback font on purpose: if the pixel font file is missing, FontMissing says so. */
+.game {
+  font-family: 'DTC Pixel';
+  color: var(--cream);
+  text-transform: uppercase;
+  font-size: 16px; /* Silkscreen is drawn on an 8px grid: multiples of 8 stay crisp */
+  line-height: 1.25;
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  box-sizing: border-box;
+  min-height: 100vh;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* A fallback. game.tsx sets --cell so sprites scale by whole device pixels. */
+  --cell: min(28px, calc((100vw - 38px) / 12));
+}
+
+.game button {
+  font-family: inherit;
+  font-size: inherit;
+  text-transform: inherit;
+  color: inherit;
+}
+
+.window {
+  position: relative;
+  width: 100%;
+  max-width: 560px; /* MAX_COMPACT_WINDOW in layout.ts */
+  background: var(--navy);
+  border: 3px solid var(--purple);
+  align-self: flex-start;
+}
+
+/*
+ * Layout. One column by default (phones): mission, board, hint, tools, buttons, in that order.
+ * The side panel is "display: contents" there so its pieces sit in the same column and are
+ * ordered around the board. On a wide screen (.game.wide, decided in layout.ts) the board is
+ * the left column and the side panel is the right one.
+ */
+.layout {
+  display: flex;
+  flex-direction: column;
+}
+.side {
+  display: contents;
+}
+.side > * {
+  order: 3;
+}
+.side > .mission {
+  order: 1;
+}
+.stage {
+  order: 2;
+}
+
+.game.wide .window {
+  width: auto;
+  max-width: 100%;
+  align-self: center;
+}
+.game.wide .layout {
+  display: grid;
+  grid-template-columns: max-content var(--side);
+}
+.game.wide .side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.game.wide .side > *,
+.game.wide .stage {
+  order: 0;
+}
+/* The hint takes the spare height, so tools and buttons sit at the bottom of the panel. */
+.game.wide .info {
+  flex: 1;
+}
+.game.wide .tool .icon {
+  width: 48px;
+  height: 48px;
+}
+.game.wide .tools.few .tool .icon {
+  width: 64px;
+  height: 64px;
+}
+.game.wide .btn {
+  min-height: 48px;
+}
+/* More room, so the words can be bigger too (Silkscreen stays crisp on multiples of 8). */
+.game.wide .mission-title {
+  font-size: 24px;
+}
+.game.wide .info {
+  font-size: 24px;
+}
+.game.wide .info .detail {
+  font-size: 16px;
+}
+.game.wide .mission-label {
+  font-size: 16px;
+}
+
+.font-missing,
+.devbar {
+  background: var(--orange);
+  color: var(--navy-dark);
+  padding: 4px 8px;
+  text-transform: none;
+}
+
+/* Title bar, like the thumbnail: purple bar, flame, name, three square buttons. */
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--purple);
+  padding: 4px 6px;
+  cursor: default;
+}
+
+.flame-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  background: var(--spr-flame0) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  /* Never run under the window buttons: cut the end instead. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * The whole title must always show. "DESTROY_THE_CITY.EXE" is about 14.2 times as wide as its
+ * font size, and next to it the bar holds the flame, the three buttons, the gaps and the
+ * padding (128 px). So the font is whatever fits in the room left, up to 16 px: 16 px when
+ * there is space, smaller on narrow screens, with no steps in between. The title bar is a
+ * size container so it can measure itself, not the screen (a scrollbar changes the room).
+ */
+.titlebar {
+  container-type: inline-size;
+}
+.title {
+  font-size: min(16px, calc((100cqw - 128px) / 14.2));
+}
+
+/* Very narrow screens: a smaller flame as well. */
+@media (max-width: 339px) {
+  .flame-icon {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.winbtn {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  width: 20px;
+  height: 20px;
+  background: var(--cream);
+  color: var(--navy-dark);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+}
+
+.winbtn.min::before {
+  content: '';
+  width: 10px;
+  height: 2px;
+  background: var(--navy-dark);
+  align-self: end;
+  margin-bottom: 4px;
+}
+
+/* `.game button` makes text inherit the cream color, so set the dark glyph explicitly. */
+.game .winbtn.help {
+  color: var(--navy-dark);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+/* Mission bar. */
+.mission {
+  background: var(--navy-dark);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mission-label {
+  color: var(--teal);
+  font-size: 12px;
+}
+
+.mission-title {
+  color: var(--orange);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  background: var(--purple);
+  color: var(--cream);
+  padding: 2px 6px;
+}
+
+.chip.done {
+  background: var(--teal);
+  color: var(--navy-dark);
+}
+
+.chip.bad {
+  background: var(--orange);
+  color: var(--navy-dark);
+}
+
+/* Board: one continuous pavement, no grid lines. Cells touch. */
+.board-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+}
+
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, var(--cell));
+  gap: 0;
+  padding: 0;
+  background: var(--pave);
+  overflow: hidden;
+  /* The floor is nearly the window color, so the board gets the window's own purple frame. */
+  outline: 3px solid var(--purple);
+}
+
+.cell {
+  position: relative;
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--pave);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+.e-house {
+  background-image: var(--spr-house0);
+}
+.e-tower {
+  background-image: var(--spr-tower0);
+}
+.e-hospital {
+  background-image: var(--spr-hospital0);
+}
+.e-tank {
+  background-image: var(--spr-tank0);
+}
+.e-depot {
+  background-image: var(--spr-depot0);
+}
+.e-watertower {
+  background-image: var(--spr-waterTower0);
+}
+
+/*
+ * Life. Everything here is decorative: it never takes taps and never covers an element.
+ * Trees sway through their 3 frames, each on its own beat (--ph is a fixed per-cell offset).
+ */
+.e-tree {
+  background-image: var(--spr-tree0);
+  animation: sway 8s steps(1) infinite;
+  animation-delay: calc(var(--ph, 0) * -1s);
+}
+@keyframes sway {
+  25% {
+    background-image: var(--spr-tree1);
+  }
+  45% {
+    background-image: var(--spr-tree0);
+  }
+  70% {
+    background-image: var(--spr-tree2);
+  }
+  90% {
+    background-image: var(--spr-tree0);
+  }
+}
+
+/* Ruins: embers flicker, and a wisp of smoke rises a few times after the cell is destroyed. */
+.e-ruins {
+  background-image: var(--spr-ruins0);
+  animation: embers 1.6s steps(1) infinite;
+  animation-delay: calc(var(--ph, 0) * -0.2s);
+}
+@keyframes embers {
+  50% {
+    background-image: var(--spr-ruins1);
+  }
+}
+.e-ruins::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -30%;
+  width: 100%;
+  height: 100%;
+  background: var(--spr-smoke0) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 2;
+  animation: smoke 2.8s steps(7) 3 both;
+}
+@keyframes smoke {
+  0% {
+    transform: translateY(50%);
+  }
+  50% {
+    background-image: var(--spr-smoke1);
+  }
+  100% {
+    transform: translateY(-15%);
+    visibility: hidden;
+  }
+}
+
+/* Fire sits on top of the cell and cycles through its 3 frames. It is the loudest thing. */
+.cell.burning::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--spr-flame0) 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  animation: flame 0.6s steps(1) infinite;
+  z-index: 2;
+}
+
+@keyframes flame {
+  33% {
+    background-image: var(--spr-flame1);
+  }
+  66% {
+    background-image: var(--spr-flame2);
+  }
+}
+
+/* Cars: a few, calm, on straight roads only. Each lane clips its cars to the road cells. */
+.cars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.lane {
+  position: absolute;
+  left: calc(var(--c) * var(--cell));
+  top: calc(var(--r) * var(--cell));
+  width: calc(var(--w) * var(--cell));
+  height: calc(var(--h) * var(--cell));
+  overflow: hidden;
+}
+.car-move {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cell);
+  height: var(--cell);
+  animation-duration: var(--dur);
+  animation-delay: var(--delay);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+.go-down {
+  animation-name: drive-down;
+}
+.go-up {
+  animation-name: drive-up;
+}
+.go-right {
+  animation-name: drive-right;
+}
+.go-left {
+  animation-name: drive-left;
+}
+.car {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.face-down {
+  transform: rotate(180deg);
+}
+.face-right {
+  transform: rotate(90deg);
+}
+.face-left {
+  transform: rotate(270deg);
+}
+@keyframes drive-down {
+  from {
+    transform: translateY(calc(var(--cell) * -1));
+  }
+  to {
+    transform: translateY(calc(var(--cell) * var(--len)));
+  }
+}
+@keyframes drive-up {
+  from {
+    transform: translateY(calc(var(--cell) * var(--len)));
+  }
+  to {
+    transform: translateY(calc(var(--cell) * -1));
+  }
+}
+@keyframes drive-right {
+  from {
+    transform: translateX(calc(var(--cell) * -1));
+  }
+  to {
+    transform: translateX(calc(var(--cell) * var(--len)));
+  }
+}
+@keyframes drive-left {
+  from {
+    transform: translateX(calc(var(--cell) * var(--len)));
+  }
+  to {
+    transform: translateX(calc(var(--cell) * -1));
+  }
+}
+
+/*
+ * Wet: the ground behind the sprite turns a little blue and three tiny droplets show.
+ * Roads do not change, and water never gets droplets (it is water). Lower contrast than any element.
+ */
+.cell.wet {
+  background-color: var(--pave-wet);
+}
+.cell.wet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--spr-drops0) 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 1;
+}
+.cell.wet.d1::after {
+  background-image: var(--spr-drops1);
+}
+.e-road.wet {
+  background-color: var(--pave);
+}
+.e-road.wet::after {
+  display: none;
+}
+/* Water: a few lighter dashes over the tile, in one of two layouts. */
+.e-pond::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--spr-ripples0) 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.e-pond.rip1::after {
+  background-image: var(--spr-ripples1);
+}
+
+/* Outlines for preview, placed tools and the inspected cell. */
+.cell.placed {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.cell.inspected {
+  outline: 2px solid var(--cream);
+  outline-offset: -2px;
+}
+.cell.pv {
+  outline: 3px solid var(--orange);
+  outline-offset: -3px;
+  z-index: 1;
+}
+
+.marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--cell) * 0.5);
+  height: calc(var(--cell) * 0.5);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  z-index: 3;
+}
+.m-spark {
+  background-image: var(--spr-flame0);
+}
+.m-meteor {
+  background-image: var(--spr-meteor0);
+}
+.m-rain {
+  background-image: var(--spr-rain0);
+}
+.m-bulldozer {
+  background-image: var(--spr-bulldozer0);
+}
+
+/* What happened this step. Short flashes in palette colors, in jumps (steps), not fades. */
+.cell.ev-destroy {
+  animation: flash-cream 0.45s steps(1) 1;
+}
+.cell.ev-bulldoze {
+  animation: flash-orange 0.45s steps(1) 1;
+}
+/* Rain or a flood reaches the cell: a ring grows over it in three jumps, then the droplets stay. */
+.cell.ev-wet::after {
+  animation: ripple 0.6s steps(1) 1;
+}
+.cell.ev-ignite.burning::before {
+  animation:
+    pop 0.35s steps(3) 1,
+    flame 0.6s steps(1) infinite;
+  transform-origin: 50% 100%;
+}
+
+@keyframes flash-cream {
+  0%,
+  60% {
+    background-color: var(--cream);
+  }
+}
+@keyframes flash-orange {
+  0%,
+  60% {
+    background-color: var(--orange);
+  }
+}
+@keyframes ripple {
+  0% {
+    background-image: var(--spr-ripple0);
+  }
+  33% {
+    background-image: var(--spr-ripple1);
+  }
+  66% {
+    background-image: var(--spr-ripple2);
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0.4);
+  }
+}
+
+/* An explosion: a square ring that grows over its 3x3 or 5x5 area. */
+.blast {
+  position: absolute;
+  left: calc(var(--c) * var(--cell));
+  top: calc(var(--r) * var(--cell));
+  width: calc(var(--n) * var(--cell));
+  height: calc(var(--n) * var(--cell));
+  box-sizing: border-box;
+  border: max(4px, calc(var(--cell) * 0.14)) solid var(--orange);
+  pointer-events: none;
+  z-index: 3;
+  animation: blast 0.5s steps(4) 1 both;
+}
+
+@keyframes blast {
+  from {
+    transform: scale(0.3);
+  }
+}
+
+/* Wind: an arrow on the edge of the board the wind blows toward. */
+.wind-arrow {
+  position: absolute;
+  --arrow: max(28px, calc(var(--cell) * 1.1));
+  width: var(--arrow);
+  height: var(--arrow);
+  background: var(--spr-arrow0) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 4;
+}
+.wind-arrow.preview {
+  animation: blink 0.8s steps(1) infinite;
+}
+.wind-arrow.E {
+  right: 2px;
+  top: calc(50% - var(--arrow) / 2);
+}
+.wind-arrow.W {
+  left: 2px;
+  top: calc(50% - var(--arrow) / 2);
+  transform: rotate(180deg);
+}
+.wind-arrow.S {
+  bottom: 2px;
+  left: calc(50% - var(--arrow) / 2);
+  transform: rotate(90deg);
+}
+.wind-arrow.N {
+  top: 2px;
+  left: calc(50% - var(--arrow) / 2);
+  transform: rotate(270deg);
+}
+
+@keyframes blink {
+  50% {
+    visibility: hidden;
+  }
+}
+
+/* Info line: hints and tap-to-inspect sentences. */
+.info {
+  background: var(--navy-dark);
+  padding: 6px 8px;
+  /*
+   * Room for the longest hint (a title line and a 2-line description) and no more, so the
+   * tools below do not jump between states and there is no empty band either.
+   */
+  min-height: calc(3 * 1.25em + 12px);
+  /* A one-line hint sits in the middle of the box, not stuck to the top. */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-transform: none;
+}
+.info .coach {
+  color: var(--teal);
+}
+.info .detail {
+  color: var(--cream);
+}
+
+/* Tool bar. */
+.tools {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+
+.tool {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--purple);
+  cursor: pointer;
+}
+
+.tool.sel {
+  background: var(--orange);
+  color: var(--navy-dark);
+}
+
+.tool.used {
+  background: transparent;
+  color: var(--purple);
+  outline: 2px solid var(--purple);
+  outline-offset: -2px;
+}
+
+.tool .icon {
+  width: 32px;
+  height: 32px;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.tools.few .tool .icon {
+  width: 48px;
+  height: 48px;
+}
+.tool.used .icon {
+  background-image: none !important;
+}
+.i-spark {
+  background-image: var(--spr-flame0);
+}
+.i-meteor {
+  background-image: var(--spr-meteor0);
+}
+.i-rain {
+  background-image: var(--spr-rain0);
+}
+.i-bulldozer {
+  background-image: var(--spr-bulldozer0);
+}
+.i-wind {
+  background-image: var(--spr-wind0);
+}
+
+/* Buttons: flat fills only. */
+.context,
+.actions,
+.card-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+
+.btn {
+  flex: 1;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 0;
+  background: var(--purple);
+  color: var(--cream);
+  cursor: pointer;
+}
+
+.btn.primary {
+  background: var(--teal);
+  color: var(--navy-dark);
+}
+
+.btn.sel {
+  background: var(--orange);
+  color: var(--navy-dark);
+}
+
+/* Disabled: an empty outlined button. Still reads as a button, clearly not tappable. */
+.btn:disabled {
+  background: transparent;
+  color: var(--purple);
+  outline: 2px solid var(--purple);
+  outline-offset: -2px;
+  cursor: default;
+}
+
+.btn.go {
+  flex: 1.4;
+}
+
+/* Ready to run: GO pulses between teal and cream, in jumps. */
+.btn.go.ready:not(:disabled) {
+  animation: pulse 1s steps(1) infinite;
+}
+@keyframes pulse {
+  50% {
+    background: var(--cream);
+  }
+}
+
+.spacer {
+  flex: 1;
+}
+
+.btn.dir {
+  display: grid;
+  place-items: center;
+}
+
+.dir-arrow {
+  width: 28px;
+  height: 28px;
+  background: var(--spr-arrow0) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+.dir-arrow.W {
+  transform: rotate(180deg);
+}
+.dir-arrow.S {
+  transform: rotate(90deg);
+}
+.dir-arrow.N {
+  transform: rotate(270deg);
+}
+
+/* Result card: the cream window from the reference, over the board. */
+.result {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+}
+
+.card {
+  width: 86%;
+  background: var(--cream);
+  color: var(--navy-dark);
+  border: 3px solid var(--purple);
+}
+
+.card .bar {
+  background: var(--purple);
+  color: var(--cream);
+  padding: 4px 8px;
+}
+
+.verdict {
+  padding: 6px 8px;
+  margin: 8px 8px 0;
+  text-align: center;
+}
+.verdict.pass {
+  background: var(--teal);
+}
+.verdict.fail {
+  background: var(--orange);
+}
+
+.rows {
+  padding: 8px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.row.total {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 2px solid var(--navy-dark);
+}
+
+.card .btn {
+  min-height: 40px;
+}
+.card .btn:not(.primary) {
+  background: var(--purple);
+  color: var(--cream);
+}
+
+/* How to play: a full-window card, one tap closes it. */
+.howto {
+  position: absolute;
+  inset: 0;
+  background: var(--navy-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+.howto .card {
+  width: 92%;
+  max-width: 520px;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.steps li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.steps .num {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: var(--orange);
+  color: var(--navy-dark);
+}
+.howto .card-actions {
+  padding-top: 0;
+}
+
+/* Reduced motion: no decorative animation at all. Fire still shows, just not moving. */
+@media (prefers-reduced-motion: reduce) {
+  .game * {
+    animation: none !important;
+  }
+  .cars,
+  .e-ruins::before {
+    display: none;
+  }
+}

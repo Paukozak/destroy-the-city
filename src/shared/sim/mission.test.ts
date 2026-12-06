@@ -85,6 +85,23 @@ describe('mission: destroyAndSurvive (destroy the Tower while the Hospital survi
     expect(p.current).toBe(0);
   });
 
+  it('reports survivorsLost: 0 when the hospital is safe, 1 when it is lost', () => {
+    expect(progress(['T....H'], [meteor(0, 0)], mission).survivorsLost).toBe(0);
+    expect(progress(['TH'], [meteor(0, 0)], mission).survivorsLost).toBe(1);
+    // Bulldozed also counts as lost: it no longer holds its original element.
+    const bulldozed = progress(['T....H'], [bulldozer(0, 5, 'v')], mission);
+    expect(bulldozed.survivorsLost).toBe(1);
+  });
+
+  it('survivorsLost only exists for this mission type', () => {
+    const p = progress(['hhh'], [spark(0, 0)], {
+      type: 'destroyCount',
+      element: 'house',
+      count: 1,
+    });
+    expect('survivorsLost' in p).toBe(false);
+  });
+
   it('a bulldozed hospital (ruins) does NOT survive', () => {
     const p = progress(
       ['T....H'],

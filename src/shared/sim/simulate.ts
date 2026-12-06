@@ -8,6 +8,7 @@ import {
   TOOL_ORDER,
   isFlammable,
 } from './elements';
+import { footprint } from './footprint';
 import {
   buildStartCells,
   cellAt,
@@ -140,16 +141,13 @@ function applyTools(
     for (const p of placements) {
       if (p.tool !== tool) continue;
       switch (p.tool) {
+        // Rain, Bulldozer and Meteor cover exactly footprint(p): the same cells the
+        // client draws in its preview.
         case 'rain':
-          for (const n of squareAround(indexOf(p.row, p.col), 1, true))
-            wet(cells, n, ev);
+          for (const n of footprint(p).cells) wet(cells, n, ev);
           break;
         case 'bulldozer':
-          for (let k = 0; k < 3; k++) {
-            const i =
-              p.orientation === 'h'
-                ? indexOf(p.row, p.col + k)
-                : indexOf(p.row + k, p.col);
+          for (const i of footprint(p).cells) {
             const cell = cellAt(cells, i);
             // Ruins, no points, no effects. Road, pond and ground are left alone.
             if (!isFlammable(cell.element)) continue;
@@ -164,13 +162,7 @@ function applyTools(
           break;
         case 'meteor': {
           const hit: { index: number; element: Element }[] = [];
-          for (const [dr, dc] of [
-            [0, 0],
-            [0, 1],
-            [1, 0],
-            [1, 1],
-          ] as const) {
-            const i = indexOf(p.row + dr, p.col + dc);
+          for (const i of footprint(p).cells) {
             const cell = cellAt(cells, i);
             if (!isFlammable(cell.element) || cell.status === 'destroyed')
               continue;

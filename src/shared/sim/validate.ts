@@ -1,6 +1,12 @@
-import { DIRECTIONS, FLAMMABLE_ELEMENTS, TOOL_KINDS } from './elements';
+import {
+  DIRECTIONS,
+  FIRE_SOURCES,
+  FLAMMABLE_ELEMENTS,
+  TOOL_KINDS,
+} from './elements';
+import { footprint } from './footprint';
 import { countBuildings, countElement, inBounds, parseMap } from './grid';
-import { GRID_SIZE, LOADOUT_SIZE } from './types';
+import { LOADOUT_SIZE } from './types';
 import type { Day, Element, Mission, ToolKind } from './types';
 
 function isInt(value: unknown): value is number {
@@ -113,7 +119,7 @@ export function validateDay(day: Day): string[] {
       if (!TOOL_KINDS.includes(tool))
         errors.push(`loadout: unknown tool "${String(tool)}"`);
     }
-    if (!day.loadout.includes('spark') && !day.loadout.includes('meteor')) {
+    if (!day.loadout.some((tool) => FIRE_SOURCES.includes(tool))) {
       errors.push('loadout needs a fire source (spark or meteor)');
     }
   }
@@ -177,7 +183,7 @@ export function validatePlacements(day: Day, placements: unknown): string[] {
       errors.push(`${label}: (${row}, ${col}) is outside the board`);
       return;
     }
-    if (kind === 'meteor' && (row + 1 >= GRID_SIZE || col + 1 >= GRID_SIZE)) {
+    if (kind === 'meteor' && !footprint({ tool: 'meteor', row, col }).fits) {
       errors.push(
         `${label}: the 2x2 meteor at (${row}, ${col}) does not fit on the board`
       );
@@ -187,8 +193,7 @@ export function validatePlacements(day: Day, placements: unknown): string[] {
       if (orientation !== 'h' && orientation !== 'v') {
         errors.push(`${label}: bulldozer needs orientation "h" or "v"`);
       } else if (
-        (orientation === 'h' && col + 2 >= GRID_SIZE) ||
-        (orientation === 'v' && row + 2 >= GRID_SIZE)
+        !footprint({ tool: 'bulldozer', row, col, orientation }).fits
       ) {
         errors.push(
           `${label}: the bulldozer line from (${row}, ${col}) does not fit on the board`

@@ -69,7 +69,13 @@ export function evaluateMission(
         survivors > 0 &&
         current === target &&
         surviving === survivors;
-      return { type: mission.type, current, target, passed };
+      return {
+        type: mission.type,
+        current,
+        target,
+        passed,
+        survivorsLost: survivors - surviving,
+      };
     }
     case 'destroyPercent': {
       const total = countWhere((e) => ELEMENT_RULES[e].building);

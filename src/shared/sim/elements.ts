@@ -141,6 +141,9 @@ export const TOOL_KINDS: readonly ToolKind[] = [
   'wind',
 ];
 
+/** Tools that start a fire. Every day's loadout has at least one. */
+export const FIRE_SOURCES: readonly ToolKind[] = ['spark', 'meteor'];
+
 /** Tools are applied at tick 0 in this fixed order (docs/GAME_DESIGN.md section 5). */
 export const TOOL_ORDER: readonly ToolKind[] = [
   'rain',

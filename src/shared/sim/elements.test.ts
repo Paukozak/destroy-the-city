@@ -238,22 +238,38 @@ describe('road', () => {
 });
 
 describe('pond', () => {
-  it('is fireproof and its 8 neighbors start the day wet', () => {
+  it('is fireproof and wets nothing: no cell starts the day wet', () => {
     const r = run(['..~', '...'], []);
-    expect(r.cell(0, 1, 0).wet).toBe(true);
-    expect(r.cell(1, 1, 0).wet).toBe(true);
-    expect(r.cell(1, 2, 0).wet).toBe(true);
-    expect(r.cell(0, 0, 0).wet).toBe(false);
-    expect(r.cell(1, 3, 0).wet).toBe(true);
-    expect(r.cell(2, 2, 0).wet).toBe(false);
+    for (let row = 0; row < 12; row++) {
+      for (let col = 0; col < 12; col++) {
+        expect(r.cell(row, col, 0).wet).toBe(false);
+      }
+    }
   });
 
-  it('wet neighbors stop the fire', () => {
+  it('is a wall: fire does not cross it by contact', () => {
+    // The fire reaches the first tree, but the pond stops it before the tree behind it.
     const r = run(['tt~tt'], [spark(0, 0)]);
-    // (0,1) is next to the pond: wet, so it never ignites. Fire stops there.
-    expect(r.cell(0, 1).status).toBe('intact');
-    expect(r.cell(0, 1).element).toBe('tree');
+    expect(r.cell(0, 0).status).toBe('destroyed');
+    expect(r.cell(0, 1).status).toBe('destroyed');
     expect(r.cell(0, 2).element).toBe('pond');
+    expect(r.cell(0, 2).status).toBe('intact');
+    expect(r.cell(0, 3).status).toBe('intact');
+    expect(r.cell(0, 4).status).toBe('intact');
+  });
+
+  it('a house next to the pond burns when the fire reaches it from the other side', () => {
+    // The fire comes along the row of trees, not through the pond.
+    const r = run(['ttt', '~t.'], [spark(0, 0)]);
+    expect(r.cell(1, 1).status).toBe('destroyed'); // next to the pond, still burns
+    expect(r.cell(1, 0).element).toBe('pond');
+  });
+
+  it('a building next to the pond is not protected by it', () => {
+    const r = run(['t~', 'tt'], [spark(0, 0)]);
+    expect(r.cell(0, 0).status).toBe('destroyed');
+    expect(r.cell(1, 0).status).toBe('destroyed');
+    expect(r.cell(1, 1).status).toBe('destroyed');
   });
 });
 

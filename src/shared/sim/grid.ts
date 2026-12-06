@@ -69,17 +69,12 @@ export function parseMap(
   return { elements };
 }
 
-/** Fresh starting cells: every cell intact. Pond neighbors start wet. */
+/** Fresh starting cells: every cell intact and dry. A pond is a wall, it wets nothing. */
 export function buildStartCells(elements: readonly Element[]): Cell[] {
-  const wet: boolean[] = elements.map(() => false);
-  elements.forEach((element, index) => {
-    if (element !== 'pond') return;
-    for (const n of squareAround(index, 1, false)) wet[n] = true;
-  });
-  return elements.map((element, index) => ({
+  return elements.map((element) => ({
     element,
     status: 'intact',
-    wet: wet[index] === true,
+    wet: false,
     burnLeft: 0,
   }));
 }

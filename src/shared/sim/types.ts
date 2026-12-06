@@ -122,6 +122,11 @@ export interface MissionProgress {
   readonly current: number;
   readonly target: number;
   readonly passed: boolean;
+  /**
+   * Only for `destroyAndSurvive`: how many cells that must survive no longer hold their
+   * original element (destroyed or bulldozed). 0 means all are safe so far.
+   */
+  readonly survivorsLost?: number;
 }
 
 export interface SimStats {

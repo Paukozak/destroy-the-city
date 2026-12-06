@@ -1,15 +1,23 @@
 import { Hono } from 'hono';
 import { context, redis, reddit } from '@devvit/web/server';
+import { MAX_SUBMIT_BODY } from '../../shared/api';
 import type {
+  ApiError,
+  DayResponse,
   DecrementResponse,
   IncrementResponse,
   InitResponse,
+  SubmitResponse,
 } from '../../shared/api';
+import {
+  dayForPost,
+  loadDay,
+  parseSubmitBody,
+  submitAttempt,
+} from '../core/attempts';
+import { redisStore } from '../core/redis-store';
 
-type ErrorResponse = {
-  status: 'error';
-  message: string;
-};
+type ErrorResponse = ApiError;
 
 export const api = new Hono();
 
@@ -90,4 +98,97 @@ api.post('/decrement', async (c) => {
     postId,
     type: 'decrement',
   });
+});
+
+// ---- Destroy the City ----
+// The rules live in core/attempts.ts (tested with an in-memory store). These two handlers
+// only read the Devvit context, call those functions and turn the outcome into HTTP.
+
+const SERVER_ERROR: ErrorResponse = {
+  status: 'error',
+  message: 'Something went wrong on the server. Try again.',
+};
+
+/** The day this post plays, whether the user already has a scored result, and that result. */
+api.get('/day', async (c) => {
+  const { postId, userId } = context;
+  if (!postId) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'This only works inside a post' },
+      400
+    );
+  }
+  try {
+    const found = await dayForPost(redisStore, postId);
+    if (found === null) {
+      return c.json<ErrorResponse>(
+        { status: 'error', message: 'This post has no playable day' },
+        404
+      );
+    }
+    if (found.legacy) {
+      console.warn(`Post ${postId} has no day record: playing the demo day`);
+    }
+    return c.json<DayResponse>(await loadDay(redisStore, found.day, userId));
+  } catch (error) {
+    console.error(`GET /api/day failed for post ${postId}:`, error);
+    return c.json<ErrorResponse>(SERVER_ERROR, 500);
+  }
+});
+
+/**
+ * Scores an attempt. The body is only the placements: the score is computed here, by the
+ * shared simulation. A user gets one scored attempt per day; repeats return the stored one.
+ */
+api.post('/submit', async (c) => {
+  const { postId, userId } = context;
+  if (!postId) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'This only works inside a post' },
+      400
+    );
+  }
+  const declared = Number(c.req.header('content-length') ?? 0);
+  if (declared > MAX_SUBMIT_BODY) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'The request body is too large' },
+      413
+    );
+  }
+  try {
+    const body = parseSubmitBody(await c.req.text());
+    if (!body.ok) {
+      return c.json<ErrorResponse>(
+        { status: 'error', message: body.error },
+        400
+      );
+    }
+    const found = await dayForPost(redisStore, postId);
+    if (found === null) {
+      return c.json<ErrorResponse>(
+        { status: 'error', message: 'This post has no playable day' },
+        404
+      );
+    }
+    const outcome = await submitAttempt(
+      redisStore,
+      found.day,
+      userId,
+      body.placements
+    );
+    if (!outcome.ok) {
+      return c.json<ErrorResponse>(
+        { status: 'error', message: outcome.errors.join(' ') },
+        outcome.reason === 'login' ? 401 : 400
+      );
+    }
+    return c.json<SubmitResponse>({
+      type: 'submit',
+      fresh: outcome.fresh,
+      result: outcome.result,
+    });
+  } catch (error) {
+    console.error(`POST /api/submit failed for post ${postId}:`, error);
+    return c.json<ErrorResponse>(SERVER_ERROR, 500);
+  }
 });

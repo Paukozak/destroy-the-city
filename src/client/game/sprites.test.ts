@@ -155,7 +155,7 @@ describe('sprites', () => {
 
   it('has one road tile for each of the 16 neighbour combinations', () => {
     for (let mask = 0; mask < 16; mask++) {
-      expect(NAMES).toContain(`road${mask}_0_0`);
+      expect(NAMES).toContain(`road${mask}_0`);
     }
   });
 

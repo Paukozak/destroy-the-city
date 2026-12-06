@@ -5,7 +5,7 @@
 //
 // Letters: P pavement, D pavement joint/speck, G/H grass patch, W crosswalk paint,
 // Road tiles use the thumbnail palette: l curb (dark teal), j asphalt (purple), o lane paint
-// (yellow), q manhole (navy), and W for crosswalk paint (cream).
+// (yellow), and W for crosswalk paint (cream).
 
 import { SPRITE_SIZE } from './thumbnail-sprites';
 
@@ -28,13 +28,12 @@ export const GROUND_SPRITES = [
   'grassB',
   'walk0',
   'walk1',
-  'walk2',
 ] as const;
 export type GroundSprite = (typeof GROUND_SPRITES)[number];
 
 /**
  * Which floor tile an empty cell gets. Cells that touch a road are sidewalk (paving joints,
- * now and then a planter or a manhole). The rest is plain pavement with a few specks and,
+ * now and then a planter). The rest is plain pavement with a few specks and,
  * rarely, a patch of grass. All of it stays low contrast so elements always stand out.
  */
 export function groundSprite(
@@ -44,9 +43,7 @@ export function groundSprite(
 ): GroundSprite {
   const roll = hashCell(row, col) % 100;
   if (nextToRoad) {
-    if (roll < 70) return 'walk0';
-    if (roll < 85) return 'walk1';
-    return 'walk2';
+    return roll < 85 ? 'walk0' : 'walk1';
   }
   if (roll < 45) return 'pave0';
   if (roll < 70) return 'pave1';
@@ -93,24 +90,6 @@ function joints(): Pixel[] {
   for (let y = 1; y < 8; y++) out.push([0, y]);
   for (let y = 9; y < SIZE; y++) out.push([8, y]);
   return out;
-}
-
-/** A small round manhole cover, 4x4. */
-function manhole(x0: number, y0: number): Pixel[] {
-  return [
-    [x0 + 1, y0],
-    [x0 + 2, y0],
-    [x0, y0 + 1],
-    [x0 + 1, y0 + 1],
-    [x0 + 2, y0 + 1],
-    [x0 + 3, y0 + 1],
-    [x0, y0 + 2],
-    [x0 + 1, y0 + 2],
-    [x0 + 2, y0 + 2],
-    [x0 + 3, y0 + 2],
-    [x0 + 1, y0 + 3],
-    [x0 + 2, y0 + 3],
-  ];
 }
 
 export const GROUND_TILES: Readonly<Record<GroundSprite, string[]>> = {
@@ -205,16 +184,12 @@ export const GROUND_TILES: Readonly<Record<GroundSprite, string[]>> = {
     '................',
     '................',
   ],
-  // Sidewalk: paving joints only, joints plus a planter, joints plus a manhole.
+  // Sidewalk: paving joints only, or joints plus a planter.
   walk0: paint([{ letter: 'D', pixels: joints() }]),
   walk1: paint([
     { letter: 'D', pixels: joints() },
     { letter: 'H', pixels: block(10, 10, 5, 5) },
     { letter: 'G', pixels: block(11, 11, 3, 3) },
-  ]),
-  walk2: paint([
-    { letter: 'D', pixels: joints() },
-    { letter: 'D', pixels: manhole(9, 2) },
   ]),
 };
 
@@ -261,9 +236,9 @@ export const isStraight = (mask: number): boolean =>
   mask === (ROAD_N | ROAD_S) || mask === (ROAD_E | ROAD_W);
 
 /**
- * The tile for a road cell, as a sprite name: `road<mask>_<crosswalks>_<manhole>`.
- * Crosswalks (a bit per side) appear on a straight road right next to a junction, and a
- * manhole on some straight cells. Everything else is plain.
+ * The tile for a road cell, as a sprite name: `road<mask>_<crosswalks>`.
+ * Crosswalks (a bit per side) appear on a straight road right next to a junction.
+ * Everything else is plain.
  */
 export function roadTileName(
   isRoad: (row: number, col: number) => boolean,
@@ -272,7 +247,7 @@ export function roadTileName(
   col: number
 ): string {
   const mask = roadMask(isRoad, size, row, col);
-  if (!isStraight(mask)) return `road${mask}_0_0`;
+  if (!isStraight(mask)) return `road${mask}_0`;
   const junction = (r: number, c: number) =>
     r >= 0 &&
     c >= 0 &&
@@ -285,23 +260,18 @@ export function roadTileName(
   if (mask & ROAD_S && junction(row + 1, col)) zebra |= ROAD_S;
   if (mask & ROAD_E && junction(row, col + 1)) zebra |= ROAD_E;
   if (mask & ROAD_W && junction(row, col - 1)) zebra |= ROAD_W;
-  const manhole = zebra === 0 && hashCell(row, col) % 6 === 0 ? 1 : 0;
-  return `road${mask}_${zebra}_${manhole}`;
+  return `road${mask}_${zebra}`;
 }
 
 const LO = 2; // asphalt spans x/y 2..13: 12 px, so a 10 px car fits with a pixel to spare
 const HI = 13;
 
 /**
- * One road tile, 16x16. `j` asphalt, `l` curb, `o` lane paint, `W` crosswalk, `q` manhole.
+ * One road tile, 16x16. `j` asphalt, `l` curb, `o` lane paint, `W` crosswalk.
  * The asphalt strip is the same width in every tile so it runs on unbroken; the lane dashes
  * repeat every 8 px, which divides the tile size, so they line up from cell to cell.
  */
-export function roadRows(
-  mask: number,
-  zebra = 0,
-  withManhole = false
-): string[] {
+export function roadRows(mask: number, zebra = 0): string[] {
   const inside = (v: number) => v >= LO && v <= HI;
   const isAsphalt = (x: number, y: number): boolean => {
     if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return false;
@@ -334,17 +304,6 @@ export function roadRows(
       const mid = (v: number) => v === 7 || v === 8;
       if (straightNS && mid(x) && dash) letter = 'o';
       if (straightEW && mid(y) && dashX) letter = 'o';
-      if (withManhole) {
-        const circle = (v: number, w: number, a: number, b: number) =>
-          v >= a && v < a + 4 && w >= b && w < b + 4;
-        const [mx, my] = straightNS ? [3, 6] : [6, 3];
-        if (
-          circle(x, y, mx, my) &&
-          !((x === mx || x === mx + 3) && (y === my || y === my + 3))
-        ) {
-          letter = 'q';
-        }
-      }
       if (straightNS || straightEW) {
         const north = zebra & ROAD_N && y <= 3 && stripe(x);
         const south = zebra & ROAD_S && y >= 12 && stripe(x);
@@ -364,13 +323,12 @@ export function allRoadTiles(): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (let mask = 0; mask < 16; mask++) {
     if (!isStraight(mask)) {
-      out[`road${mask}_0_0`] = roadRows(mask);
+      out[`road${mask}_0`] = roadRows(mask);
       continue;
     }
     for (let z = 0; z < 16; z++) {
       if ((z & mask) !== z) continue; // crosswalks only on open sides
-      out[`road${mask}_${z}_0`] = roadRows(mask, z);
-      if (z === 0) out[`road${mask}_0_1`] = roadRows(mask, 0, true);
+      out[`road${mask}_${z}`] = roadRows(mask, z);
     }
   }
   return out;

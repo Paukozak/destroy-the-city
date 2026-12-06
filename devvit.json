@@ -27,6 +27,13 @@
         "endpoint": "/internal/menu/post-create"
       },
       {
+        "label": "Reset my score (testing)",
+        "description": "Delete only your own scored result, to play again",
+        "location": ["post", "subreddit"],
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/reset-score"
+      },
+      {
         "label": "Example form",
         "description": "Show a simple form",
         "location": "subreddit",

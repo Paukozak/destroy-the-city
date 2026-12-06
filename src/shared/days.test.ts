@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_ONE } from './days';
+import { DAYS, DAY_ONE, DEMO_DAY_ID, getDay } from './days';
 import { simulate, validateDay } from './sim';
 import type { Placement } from './sim';
 
@@ -157,5 +157,23 @@ describe('DAY_ONE', () => {
         expect(passes([s, wind(dir)])).toBe(false);
       }
     }
+  });
+});
+
+describe('the catalog', () => {
+  it('has the demo day, which the demo post uses', () => {
+    expect(getDay(DEMO_DAY_ID)).toBe(DAY_ONE);
+  });
+
+  it('keys every day by its own id, and every day is well formed', () => {
+    for (const [key, day] of Object.entries(DAYS)) {
+      expect(day.id).toBe(key);
+      expect(validateDay(day)).toEqual([]);
+    }
+  });
+
+  it('only finds days it really has', () => {
+    expect(getDay('missing')).toBeUndefined();
+    expect(getDay('constructor')).toBeUndefined();
   });
 });

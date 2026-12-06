@@ -36,3 +36,20 @@ export const DAY_ONE: Day = {
   loadout: ['spark', 'bulldozer', 'wind'],
   mission: { type: 'destroyAndSurvive', destroy: 'tank', survive: 'hospital' },
 };
+
+/** The day the demo post is tied to. Never "today": judging runs Dec 9-16. */
+export const DEMO_DAY_ID = DAY_ONE.id;
+
+/**
+ * The catalog, by day id. To add a day, define it and add it here: posts, scoring and the
+ * client all look days up by id, so nothing else needs to change. days.test.ts checks every
+ * entry (well formed, solvable) and that each key matches the day's own id.
+ */
+export const DAYS: Readonly<Record<string, Day>> = {
+  [DAY_ONE.id]: DAY_ONE,
+};
+
+/** The day with this id, or undefined if the catalog does not have it. */
+export function getDay(id: string): Day | undefined {
+  return Object.hasOwn(DAYS, id) ? DAYS[id] : undefined;
+}

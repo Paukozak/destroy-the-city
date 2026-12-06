@@ -136,13 +136,9 @@ describe('road autotile', () => {
   it('paints a crosswalk on a straight road next to a junction, and only there', () => {
     // A vertical road crossing a horizontal one at row 2.
     const is = grid(['.=.', '.=.', '===', '.=.', '.=.']);
-    expect(roadTileName(is, 5, 1, 1)).toBe(
-      `road${ROAD_N | ROAD_S}_${ROAD_S}_0`
-    );
-    expect(roadTileName(is, 5, 3, 1)).toBe(
-      `road${ROAD_N | ROAD_S}_${ROAD_N}_0`
-    );
-    expect(roadTileName(is, 5, 2, 1)).toBe(`road15_0_0`);
+    expect(roadTileName(is, 5, 1, 1)).toBe(`road${ROAD_N | ROAD_S}_${ROAD_S}`);
+    expect(roadTileName(is, 5, 3, 1)).toBe(`road${ROAD_N | ROAD_S}_${ROAD_N}`);
+    expect(roadTileName(is, 5, 2, 1)).toBe(`road15_0`);
     const far = roadTileName(is, 5, 0, 1);
     expect(far.split('_')[1]).toBe('0');
     const zebra = roadRows(ROAD_N | ROAD_S, ROAD_S);
@@ -150,11 +146,21 @@ describe('road autotile', () => {
     expect(zebra.slice(0, 8).join('')).not.toContain('W');
   });
 
-  it('puts a manhole on some straight cells only', () => {
+  it('draws no manholes: no dark dot on any road tile or sidewalk', () => {
     const tiles = allRoadTiles();
-    expect(tiles[`road${ROAD_N | ROAD_S}_0_1`]?.join('')).toContain('q');
-    expect(tiles['road5_0_0']?.join('')).not.toContain('q');
-    expect(tiles['road3_0_0']?.join('')).not.toContain('q');
+    for (const rows of Object.values(tiles)) {
+      expect(rows.join('')).not.toContain('q');
+    }
+    expect(GROUND_SPRITES).not.toContain('walk2');
+    for (let row = 0; row < 40; row++) {
+      for (let col = 0; col < 40; col++) {
+        expect(['walk0', 'walk1']).toContain(groundSprite(row, col, true));
+      }
+    }
+  });
+
+  it('names every road tile roadTileName can return', () => {
+    const tiles = allRoadTiles();
     // Every name roadTileName can return exists as a tile.
     const is = grid(['.=.', '.=.', '===', '.=.', '.=.']);
     for (let r = 0; r < 5; r++) {

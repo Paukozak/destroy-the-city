@@ -933,3 +933,22 @@ body {
     display: none;
   }
 }
+
+/* Loading and error screens, and the practice banner. */
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 12px;
+  text-align: center;
+}
+.status .btn {
+  flex: none;
+  align-self: center;
+  padding: 0 24px;
+}
+.notebar {
+  background: var(--purple);
+  color: var(--cream);
+  padding: 4px 8px;
+}

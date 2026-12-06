@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
+import { dayIdForTarget, resetResult } from '../core/attempts';
 import { createPost } from '../core/post';
+import { redisStore } from '../core/redis-store';
 
 export const menu = new Hono();
 
@@ -39,4 +41,40 @@ menu.post('/example-form', async (c) => {
     },
     200
   );
+});
+
+/**
+ * Testing aid, moderators only (devvit.json: forUserType "moderator"). Deletes the caller's
+ * OWN scored result for the day of the post the menu was pressed on, or for the demo day if
+ * pressed anywhere else. The user is the one in the Devvit context: nothing in the request
+ * picks whose result is deleted.
+ */
+menu.post('/reset-score', async (c) => {
+  const { userId } = context;
+  if (userId === undefined) {
+    return c.json<UiResponse>({ showToast: 'Log in to reset your score' }, 200);
+  }
+  try {
+    const body: unknown = await c.req.json().catch(() => null);
+    const targetId = (body as { targetId?: unknown } | null)?.targetId;
+    const dayId = await dayIdForTarget(redisStore, targetId);
+    if (dayId === null) {
+      return c.json<UiResponse>(
+        { showToast: 'This post has no playable day' },
+        200
+      );
+    }
+    const existed = await resetResult(redisStore, dayId, userId);
+    return c.json<UiResponse>(
+      {
+        showToast: existed
+          ? 'Your score was reset. You can play again.'
+          : 'You had no score to reset.',
+      },
+      200
+    );
+  } catch (error) {
+    console.error('Error resetting score:', error);
+    return c.json<UiResponse>({ showToast: 'Failed to reset score' }, 200);
+  }
 });

@@ -8,6 +8,7 @@ import type {
 } from '../../shared/sim';
 import { FONT_FOLDER } from '../fonts';
 import { HOW_TO_STEPS } from './howto';
+import type { CardMode } from './session';
 import { missionChips, missionTitle, scoreRows, TOOL_NAMES } from './text';
 
 export function FontMissing() {
@@ -25,25 +26,32 @@ export function TitleBar({
 }: {
   dev: boolean;
   onTap: () => void;
-  onHelp: () => void;
+  /** Left out on the loading and error screens: the button is then only decoration. */
+  onHelp?: () => void;
 }) {
   return (
     <div className="titlebar" onClick={onTap}>
       <span className="flame-icon" aria-hidden />
       <span className="title">DESTROY_THE_CITY.EXE{dev ? ' [DEV]' : ''}</span>
       <span className="winbtn min" aria-hidden />
-      <button
-        type="button"
-        className="winbtn help"
-        aria-label="How to play"
-        onClick={(e) => {
-          // Not a title-bar tap: it must not count towards the hidden dev gesture.
-          e.stopPropagation();
-          onHelp();
-        }}
-      >
-        ?
-      </button>
+      {onHelp ? (
+        <button
+          type="button"
+          className="winbtn help"
+          aria-label="How to play"
+          onClick={(e) => {
+            // Not a title-bar tap: it must not count towards the hidden dev gesture.
+            e.stopPropagation();
+            onHelp();
+          }}
+        >
+          ?
+        </button>
+      ) : (
+        <span className="winbtn help" aria-hidden>
+          ?
+        </span>
+      )}
       <span className="winbtn close" aria-hidden>
         X
       </span>
@@ -178,62 +186,129 @@ export function ContextRow({
   );
 }
 
+const CARD_TITLES: Readonly<Record<CardMode, string>> = {
+  dev: 'DEV RUN',
+  practice: 'PRACTICE RUN',
+  saving: 'SAVING...',
+  failed: 'NOT SAVED',
+  scored: 'SCORED!',
+  already: 'YOUR SCORED RUN',
+};
+
+/**
+ * The result of a run. For a scored run the numbers are the SERVER's: `stats` is what the
+ * server computed, never the local animation's own count.
+ */
 export function ResultCard({
   stats,
-  dev,
+  mode,
+  message,
+  officialScore,
   onTryAgain,
   onClear,
+  onRetry,
 }: {
-  stats: SimStats;
-  dev: boolean;
+  /** Null while the server has not answered yet (mode 'saving') or could not (mode 'failed'). */
+  stats: SimStats | null;
+  mode: CardMode;
+  /** Why saving failed, for mode 'failed'. */
+  message?: string | undefined;
+  /** In practice, the score the user already has on the server, if any. */
+  officialScore?: number | null;
   onTryAgain: () => void;
   onClear: () => void;
+  onRetry?: () => void;
 }) {
-  const passed = stats.mission.passed;
+  const waiting = mode === 'saving' || mode === 'failed';
+  const passed = stats?.mission.passed ?? false;
+  // After a scored run the only way on is practice, so the button says so.
+  const scoredRun = mode === 'scored' || mode === 'already';
   return (
     <div className="result">
       <div className="card">
-        <div className="bar">{dev ? 'DEV RUN' : 'RESULT'}</div>
-        <div className={`verdict ${passed ? 'pass' : 'fail'}`}>
-          {passed ? 'MISSION COMPLETE!' : 'MISSION FAILED'}
-        </div>
-        {dev ? (
+        <div className="bar">{CARD_TITLES[mode]}</div>
+        {waiting || stats === null ? (
           <div className="rows">
             <div className="row">
-              <span>NOT SCORED</span>
+              <span>
+                {mode === 'failed'
+                  ? (message ?? 'COULD NOT REACH THE SERVER.')
+                  : 'SENDING YOUR RUN TO THE JUDGE...'}
+              </span>
             </div>
-            <div className="row">
-              <span>CELLS DESTROYED</span>
-              <span>{stats.cellsDestroyed}</span>
-            </div>
-          </div>
-        ) : (
-          <div className="rows">
-            {scoreRows(stats).map((row) => (
-              <div className="row" key={row.label}>
-                <span>{row.label}</span>
-                <span>+{row.points}</span>
-              </div>
-            ))}
-            {stats.cellsDestroyed === 0 && (
+            {mode === 'failed' && (
               <div className="row">
-                <span>NOTHING DESTROYED</span>
-                <span>0</span>
+                <span>TAP RETRY TO SEND IT AGAIN.</span>
               </div>
             )}
-            <div className="row total">
-              <span>TOTAL</span>
-              <span>{stats.score}</span>
-            </div>
           </div>
+        ) : (
+          <>
+            <div className={`verdict ${passed ? 'pass' : 'fail'}`}>
+              {passed ? 'MISSION COMPLETE!' : 'MISSION FAILED'}
+            </div>
+            {mode === 'dev' ? (
+              <div className="rows">
+                <div className="row">
+                  <span>NOT SCORED</span>
+                </div>
+                <div className="row">
+                  <span>CELLS DESTROYED</span>
+                  <span>{stats.cellsDestroyed}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="rows">
+                {scoreRows(stats).map((row) => (
+                  <div className="row" key={row.label}>
+                    <span>{row.label}</span>
+                    <span>+{row.points}</span>
+                  </div>
+                ))}
+                {stats.cellsDestroyed === 0 && (
+                  <div className="row">
+                    <span>NOTHING DESTROYED</span>
+                    <span>0</span>
+                  </div>
+                )}
+                <div className="row total">
+                  <span>TOTAL</span>
+                  <span>{stats.score}</span>
+                </div>
+                {mode === 'practice' && (
+                  <div className="row">
+                    <span>NOT SCORED</span>
+                    <span>
+                      {officialScore === null || officialScore === undefined
+                        ? ''
+                        : `YOURS: ${officialScore}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
         <div className="card-actions">
-          <button type="button" className="btn primary" onClick={onTryAgain}>
-            TRY AGAIN
-          </button>
-          <button type="button" className="btn" onClick={onClear}>
-            CLEAR
-          </button>
+          {mode === 'failed' && onRetry && (
+            <button type="button" className="btn primary" onClick={onRetry}>
+              RETRY
+            </button>
+          )}
+          {mode !== 'saving' && (
+            <button
+              type="button"
+              className={`btn${mode === 'failed' ? '' : ' primary'}`}
+              onClick={onTryAgain}
+            >
+              {scoredRun ? 'PRACTICE' : 'TRY AGAIN'}
+            </button>
+          )}
+          {mode !== 'saving' && mode !== 'failed' && (
+            <button type="button" className="btn" onClick={onClear}>
+              CLEAR
+            </button>
+          )}
         </div>
       </div>
     </div>

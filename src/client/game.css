@@ -124,12 +124,31 @@ body {
 }
 .game.wide .info {
   font-size: 24px;
+  /* Wide screens: the box takes the spare height instead of a fixed two lines. */
+  height: auto;
+  min-height: calc(3 * 1.25em + 12px);
+  overflow: visible;
 }
-.game.wide .light-flames {
+.game.wide .info .detail {
+  font-size: 16px;
+}
+.game.wide .tip-chip {
+  font-size: 16px;
+}
+/* The flames before a line of text: easy or hard to light. (They were only styled on wide screens, so they never showed on a phone.) */
+.light-flames {
   display: inline-flex;
   gap: 2px;
   margin-right: 6px;
   vertical-align: -3px;
+}
+.info .mini-flame {
+  width: 12px;
+  height: 12px;
+}
+.game.wide .info .mini-flame {
+  width: 16px;
+  height: 16px;
 }
 .mini-flame {
   width: 16px;
@@ -143,9 +162,7 @@ body {
   padding: 6px 8px 0;
   text-align: center;
 }
-.info .detail {
-  font-size: 16px;
-}
+
 .game.wide .mission-label {
   font-size: 16px;
 }
@@ -687,6 +704,11 @@ body {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
 }
+.cell.lifted {
+  outline: 3px solid var(--orange);
+  outline-offset: -3px;
+  z-index: 1;
+}
 .cell.inspected {
   outline: 2px solid var(--cream);
   outline-offset: -2px;
@@ -945,6 +967,38 @@ body {
   pointer-events: none;
   z-index: 4;
 }
+.wind-icon {
+  position: absolute;
+  --icon: max(24px, var(--cell));
+  width: var(--icon);
+  height: var(--icon);
+  background: var(--spr-wind0) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 4;
+}
+.wind-icon.preview {
+  animation: blink 0.8s steps(1) infinite;
+}
+/* The icon sits above the arrow. At the top and bottom edges there is no room above or below, so it goes beside it. */
+.wind-icon.E {
+  right: 2px;
+  top: calc(50% - var(--arrow, 28px) / 2 - var(--icon));
+}
+.wind-icon.W {
+  left: 2px;
+  top: calc(50% - var(--arrow, 28px) / 2 - var(--icon));
+}
+.wind-icon.N,
+.wind-icon.S {
+  left: calc(50% - var(--arrow, 28px) / 2 - var(--icon));
+}
+.wind-icon.N {
+  top: 2px;
+}
+.wind-icon.S {
+  bottom: 2px;
+}
 .wind-arrow.preview {
   animation: blink 0.8s steps(1) infinite;
 }
@@ -979,15 +1033,41 @@ body {
   background: var(--navy-dark);
   padding: 6px 8px;
   /*
-   * Room for the longest hint (a title line and a 2-line description) and no more, so the
-   * tools below do not jump between states and there is no empty band either.
+   * A fixed height of two text lines (12px type, 1.25 line height), so the tools below never
+   * move when the message changes. The TIP label and the message share the first line.
    */
-  min-height: calc(3 * 1.25em + 12px);
-  /* A one-line hint sits in the middle of the box, not stuck to the top. */
+  box-sizing: border-box;
+  height: calc(2 * 1.25 * 12px + 12px);
+  overflow: hidden;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
   text-transform: none;
+}
+.info .msg {
+  flex: 1;
+  min-width: 0;
+  /* Centered in the room left of the TIP label. */
+  text-align: center;
+}
+/* The TIP label: a small chip at the start of the first line, flush with the left edge. */
+.tip-chip {
+  flex: none;
+  align-self: flex-start;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: var(--purple);
+  color: var(--cream);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.tip-chip.on {
+  background: var(--orange);
+  color: var(--navy-dark);
 }
 .info .coach {
   color: var(--teal);
@@ -1021,12 +1101,11 @@ body {
   color: var(--navy-dark);
 }
 
+/* A placed tool keeps its icon and turns teal, like its outline on the map. */
 .tool.used {
   cursor: pointer; /* a placed tool can be picked up again to move it */
-  background: transparent;
-  color: var(--purple);
-  outline: 2px solid var(--purple);
-  outline-offset: -2px;
+  background: var(--teal);
+  color: var(--navy-dark);
 }
 
 .tool .icon {
@@ -1039,9 +1118,6 @@ body {
 .tools.few .tool .icon {
   width: 48px;
   height: 48px;
-}
-.tool.used .icon {
-  background-image: none !important;
 }
 .i-spark {
   background-image: var(--spr-flame0);

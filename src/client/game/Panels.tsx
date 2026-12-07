@@ -181,6 +181,30 @@ export function DayPicker({
   );
 }
 
+/**
+ * The TIP label, inline at the start of the message line. It looks like a label (a chip), not
+ * a button; tapping it is how the player asks for the optional tip, and it lights up while the
+ * tip is shown.
+ */
+export function TipChip({
+  open,
+  onToggle,
+}: {
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tip-chip${open ? ' on' : ''}`}
+      aria-pressed={open}
+      onClick={onToggle}
+    >
+      TIP
+    </button>
+  );
+}
+
 export function ToolBar({
   slots,
   selected,
@@ -299,7 +323,6 @@ export function ResultCard({
 }) {
   const waiting = mode === 'saving' || mode === 'failed';
   const passed = stats?.mission.passed ?? false;
-  // After a scored run the only way on is practice, so the button says so.
   const scoredRun = mode === 'scored' || mode === 'already';
   return (
     <div className="result">
@@ -394,7 +417,7 @@ export function ResultCard({
               className={`btn${mode === 'failed' ? '' : ' primary'}`}
               onClick={onTryAgain}
             >
-              {scoredRun ? 'PRACTICE' : 'TRY AGAIN'}
+              TRY AGAIN
             </button>
           )}
           {scoredRun && onShare !== undefined && !waiting && (
@@ -402,7 +425,8 @@ export function ResultCard({
               SHARE
             </button>
           )}
-          {mode !== 'saving' && mode !== 'failed' && (
+          {/* Mission done: TRY AGAIN already starts on a clean board, so CLEAR is not needed. */}
+          {mode !== 'saving' && mode !== 'failed' && !passed && (
             <button type="button" className="btn" onClick={onClear}>
               CLEAR
             </button>

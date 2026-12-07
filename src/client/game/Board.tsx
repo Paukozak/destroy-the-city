@@ -36,6 +36,8 @@ interface BoardProps {
   placed: ReadonlySet<number>;
   /** Small tool icon on the anchor cell of each placed tool. */
   markers: ReadonlyMap<number, ToolKind>;
+  /** A placed tool that was picked up to move it: its old spot stays highlighted in orange. */
+  lifted?: ReadonlySet<number>;
   inspected: number | null;
   wind: WindArrow | null;
   onTap: (row: number, col: number) => void;
@@ -59,6 +61,7 @@ function BoardView({
   onPlace,
   placed,
   markers,
+  lifted = EMPTY,
   inspected,
   wind,
   onTap,
@@ -215,6 +218,7 @@ function BoardView({
         if (bulldozed.has(i)) classes.push('ev-bulldoze');
         if (wetted.has(i)) classes.push('ev-wet');
         if (placed.has(i)) classes.push('placed');
+        if (lifted.has(i)) classes.push('lifted');
         if (preview.has(i)) classes.push(previewBad ? 'pv bad' : 'pv');
         else if (previewRing.has(i)) classes.push('pv-ring');
         if (inspected === i) classes.push('inspected');
@@ -308,7 +312,10 @@ function BoardView({
       })}
       {impact !== null && <MeteorImpact cell={impact.cell} />}
       {wind !== null && (
-        <span className={`wind-arrow ${wind.dir} ${wind.kind}`} aria-hidden />
+        <>
+          <span className={`wind-icon ${wind.dir} ${wind.kind}`} aria-hidden />
+          <span className={`wind-arrow ${wind.dir} ${wind.kind}`} aria-hidden />
+        </>
       )}
     </div>
   );

@@ -87,7 +87,7 @@ export function describeElement(element: Element): string {
         const lights =
           rule.igniteAt <= 1
             ? `LIGHTS WHEN ${count(rule.igniteAt, 'NEIGHBOR')} BURNS.`
-            : `HARD TO LIGHT: NEEDS ${count(rule.igniteAt, 'BURNING NEIGHBOR')} AT ONCE.`;
+            : `NEEDS ${count(rule.igniteAt, 'BURNING NEIGHBOR')} AT ONCE.`;
         return `${name}: ${lights} ${count(rule.value, 'POINT')}.`;
       }
     }
@@ -178,7 +178,7 @@ export function missionTip(mission: Mission): string | null {
   const hard = (e: Element) => lightFlames(e) === 2;
   if ('survive' in mission && hard(mission.survive)) {
     const n = ELEMENT_RULES[mission.survive].igniteAt;
-    return `TIP: THE ${ELEMENT_NAMES[mission.survive]} NEEDS ${count(n, 'BURNING NEIGHBOR')} AT ONCE. KEEP IT TO ${n - 1} AND IT SURVIVES.`;
+    return `THE ${ELEMENT_NAMES[mission.survive]} NEEDS ${count(n, 'BURNING NEIGHBOR')}. KEEP IT TO ${n - 1}.`;
   }
   const target =
     mission.type === 'destroyAndSurvive'
@@ -188,7 +188,7 @@ export function missionTip(mission: Mission): string | null {
         : null;
   if (target !== null && hard(target)) {
     const n = ELEMENT_RULES[target].igniteAt;
-    return `TIP: THE ${ELEMENT_NAMES[target]} NEEDS ${count(n, 'BURNING NEIGHBOR')} AT ONCE. LIGHT ${n} AROUND IT.`;
+    return `THE ${ELEMENT_NAMES[target]} NEEDS ${count(n, 'BURNING NEIGHBOR')}. LIGHT ${n} AROUND IT.`;
   }
   return null;
 }
@@ -196,10 +196,10 @@ export function missionTip(mission: Mission): string | null {
 /** What each tool does, in one short line, shown while the tool is picked. */
 export const TOOL_DETAIL: Readonly<Record<ToolKind, string>> = {
   spark: 'SPARK = STARTS A FIRE.',
-  bulldozer: 'DOZER = FLATTENS 3 CELLS, FIRE CANNOT CROSS.',
-  wind: 'WIND = FIRE JUMPS ONE EXTRA CELL IN THAT DIRECTION.',
-  meteor: 'METEOR = SMASHES 3X3, THEN LIGHTS THE RING AROUND IT.',
-  rain: 'RAIN = WETS 3X3. WET CELLS CANNOT BURN.',
+  bulldozer: 'DOZER = 3-CELL FIREBREAK.',
+  wind: 'WIND = FIRE JUMPS 1 EXTRA CELL.',
+  meteor: 'METEOR = SMASH 3X3 + FIRE RING.',
+  rain: 'RAIN = WETS 3X3. WET = NO FIRE.',
 };
 
 export interface CoachInput {

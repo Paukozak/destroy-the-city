@@ -37,9 +37,9 @@ describe('describeElement', () => {
       'TREE: LIGHTS WHEN 1 NEIGHBOR BURNS. 1 POINT.'
     );
     expect(describeElement('tower')).toBe(
-      'TOWER: HARD TO LIGHT: NEEDS 2 BURNING NEIGHBORS AT ONCE. 5 POINTS.'
+      'TOWER: NEEDS 2 BURNING NEIGHBORS AT ONCE. 5 POINTS.'
     );
-    expect(describeElement('hospital')).toContain('HARD TO LIGHT');
+    expect(describeElement('hospital')).toContain('NEEDS 2 BURNING NEIGHBORS');
   });
 
   it('says what explosives and the water tower do, in plain words', () => {
@@ -114,16 +114,14 @@ describe('lightFlames', () => {
 describe('missionTip', () => {
   it('warns about a protected hard-to-light building', () => {
     expect(missionTip(DEMO_DAY.mission)).toBe(
-      'TIP: THE HOSPITAL NEEDS 2 BURNING NEIGHBORS AT ONCE. KEEP IT TO 1 AND IT SURVIVES.'
+      'THE HOSPITAL NEEDS 2 BURNING NEIGHBORS. KEEP IT TO 1.'
     );
   });
 
   it('warns about a hard-to-light target, and says nothing for easy ones', () => {
     expect(
       missionTip({ type: 'destroyCount', element: 'tower', count: 2 })
-    ).toBe(
-      'TIP: THE TOWER NEEDS 2 BURNING NEIGHBORS AT ONCE. LIGHT 2 AROUND IT.'
-    );
+    ).toBe('THE TOWER NEEDS 2 BURNING NEIGHBORS. LIGHT 2 AROUND IT.');
     expect(
       missionTip({ type: 'destroyCount', element: 'house', count: 3 })
     ).toBeNull();
@@ -137,9 +135,9 @@ describe('missionTip', () => {
       placedCount: 0,
       canGo: false,
       hint: 'HINT',
-      tip: 'TIP: X',
+      tip: 'X',
     });
-    expect(c.detail).toBe('TIP: X');
+    expect(c.detail).toBe('X');
   });
 
   it('the result card note is the score line', () => {
@@ -436,12 +434,8 @@ describe('coachLine', () => {
   });
 
   it('describes each tool in one line', () => {
-    expect(TOOL_DETAIL.bulldozer).toBe(
-      'DOZER = FLATTENS 3 CELLS, FIRE CANNOT CROSS.'
-    );
-    expect(TOOL_DETAIL.wind).toBe(
-      'WIND = FIRE JUMPS ONE EXTRA CELL IN THAT DIRECTION.'
-    );
+    expect(TOOL_DETAIL.bulldozer).toBe('DOZER = 3-CELL FIREBREAK.');
+    expect(TOOL_DETAIL.wind).toBe('WIND = FIRE JUMPS 1 EXTRA CELL.');
   });
 
   it('never asks for a second tap to confirm', () => {

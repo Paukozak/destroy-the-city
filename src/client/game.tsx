@@ -41,6 +41,7 @@ import {
   FontMissing,
   HowToPlay,
   DayPicker,
+  TipChip,
   MissionBar,
   ResultCard,
   ResultTabs,
@@ -177,6 +178,8 @@ const Game = ({
   );
   const [fast, setFast] = useState(false);
   const [inspected, setInspected] = useState<number | null>(null);
+  // The tip is optional: it only shows after the player presses TIP.
+  const [tipOpen, setTipOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const taps = useRef<TapCounter>({ count: 0, last: 0 });
   const [showHelp, setShowHelp] = useState(() => !hasSeenHowTo());
@@ -228,15 +231,24 @@ const Game = ({
     () => new Set(plan.placements.flatMap((p) => footprint(p).cells)),
     [plan.placements]
   );
+  const liftedCells = useMemo(
+    () => new Set(plan.lifted ? footprint(plan.lifted).cells : []),
+    [plan.lifted]
+  );
   const markers = useMemo(() => {
     const m = new Map<number, ToolKind>();
-    for (const p of plan.placements) {
+    // A picked-up tool keeps its icon on its old spot, highlighted, until it is placed again.
+    const shown =
+      plan.lifted === null
+        ? plan.placements
+        : [...plan.placements, plan.lifted];
+    for (const p of shown) {
       if (p.tool === 'wind') continue;
       const first = footprint(p).cells[0];
       if (first !== undefined) m.set(first, p.tool);
     }
     return m;
-  }, [plan.placements]);
+  }, [plan.placements, plan.lifted]);
 
   const planning = phase === 'plan';
   const frame = run?.frames[frameIdx];
@@ -273,6 +285,7 @@ const Game = ({
 
   const onPickTool = (tool: ToolKind) => {
     setInspected(null);
+    setTipOpen(false);
     dispatch({ type: 'selectTool', tool });
   };
 
@@ -364,6 +377,7 @@ const Game = ({
 
   const onPickDevDay = (id: string) => {
     setDevDayId(id);
+    setTipOpen(false);
     // The day's own tools, for PLAYER VIEW. (Dev mode without it keeps all of them.)
     const picked = getDay(id);
     if (picked !== undefined) {
@@ -411,15 +425,20 @@ const Game = ({
       return inspectCoach(cells[inspected], lots[inspected] ?? null);
     }
     if (previewBad) return { title: SPARK_BLOCKED_TEXT };
-    return coachLine({
+    const line = coachLine({
       tool: plan.tool,
       previewing: preview !== null,
       placedCount: plan.placements.length,
       canGo: canGo(plan),
-      hint: DAY.hint,
-      tip: missionTip(DAY.mission),
     });
+    // Tips are optional: the hint and the mission tip only show after the player asks.
+    // While it shows, the tip is the whole message, next to the TIP label.
+    const tip = missionTip(DAY.mission) ?? DAY.hint;
+    return tipOpen && plan.tool === null && tip !== undefined
+      ? { title: tip }
+      : line;
   };
+  const canAskTip = planning && plan.tool === null && inspected === null;
   // The community view asks the server once it is opened (the server refuses until this user
   // has a scored result, so nothing leaks before playing).
   const loadCommunity = () => {
@@ -547,6 +566,7 @@ const Game = ({
               }}
               placed={planning ? placedCells : new Set()}
               markers={planning ? markers : new Map()}
+              lifted={planning ? liftedCells : new Set()}
               inspected={inspected}
               wind={wind}
               onTap={onCellTap}
@@ -575,7 +595,10 @@ const Game = ({
                 {...(result !== null && save.status === 'saved'
                   ? { onTab, onShare: () => setSharing(true) }
                   : {})}
-                onTryAgain={() => backToPlan(false)}
+                // Mission done: try again from a clean board. Not done: keep the plan and fix it.
+                onTryAgain={() =>
+                  backToPlan(run?.stats.mission.passed === true)
+                }
                 onClear={() => backToPlan(true)}
                 onRetry={onRetry}
               />
@@ -588,25 +611,33 @@ const Game = ({
               label={dayLabel(DAY.id, DAY.title)}
             />
             <div className="info">
-              <div className="coach">
-                {coach.flames !== undefined && coach.flames > 0 && (
-                  <span
-                    className="light-flames"
-                    role="img"
-                    aria-label={
-                      coach.flames === 1 ? 'Easy to light' : 'Hard to light'
-                    }
-                  >
-                    {Array.from({ length: coach.flames }, (_, n) => (
-                      <span key={n} className="mini-flame" />
-                    ))}
-                  </span>
-                )}
-                {coach.title}
-              </div>
-              {coach.detail !== undefined && (
-                <div className="detail">{coach.detail}</div>
+              {canAskTip && (
+                <TipChip
+                  open={tipOpen}
+                  onToggle={() => setTipOpen((v) => !v)}
+                />
               )}
+              <div className="msg">
+                <div className="coach">
+                  {coach.flames !== undefined && coach.flames > 0 && (
+                    <span
+                      className="light-flames"
+                      role="img"
+                      aria-label={
+                        coach.flames === 1 ? 'Easy to light' : 'Hard to light'
+                      }
+                    >
+                      {Array.from({ length: coach.flames }, (_, n) => (
+                        <span key={n} className="mini-flame" />
+                      ))}
+                    </span>
+                  )}
+                  {coach.title}
+                </div>
+                {coach.detail !== undefined && (
+                  <div className="detail">{coach.detail}</div>
+                )}
+              </div>
             </div>
             {inCommunity && (
               <>

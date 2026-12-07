@@ -51,7 +51,6 @@ export function TitleBar({
     <div className="titlebar" onClick={onTap}>
       <span className="flame-icon" aria-hidden />
       <span className="title">DESTROY_THE_CITY.EXE{dev ? ' [DEV]' : ''}</span>
-      <span className="winbtn min" aria-hidden />
       {onHelp ? (
         <button
           type="button"
@@ -70,9 +69,6 @@ export function TitleBar({
           ?
         </span>
       )}
-      <span className="winbtn close" aria-hidden>
-        X
-      </span>
     </div>
   );
 }
@@ -144,7 +140,9 @@ export function MissionBar({
   return (
     <div className="mission">
       <div className="mission-label">{label}</div>
-      <div className="mission-title">{missionTitle(mission)}</div>
+      <div className="mission-title">
+        <span className="mission-tag">MISSION:</span> {missionTitle(mission)}
+      </div>
       <div className="chips">
         {missionChips(mission, progress).map((chip) => (
           <span key={chip.label} className={`chip ${chip.state}`}>

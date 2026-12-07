@@ -2,32 +2,81 @@ import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
 import { dayIdForTarget, resetResult } from '../core/attempts';
+import { createDailyPost } from '../core/daily';
 import { createPost } from '../core/post';
 import { resetCommunityDay } from '../core/community';
-import { DEMO_DAY_ID } from '../../shared/days';
+import { DAY_IDS, DEMO_DAY_ID, getDay } from '../../shared/days';
 import { redisStore } from '../core/redis-store';
 
 export const menu = new Hono();
 
+const postUrl = (postId: string): string =>
+  `https://reddit.com/r/${context.subredditName}/comments/${postId}`;
+
+/** "Create demo post": always the FIXED demo day (DEMO_DAY_ID), never today's. */
 menu.post('/post-create', async (c) => {
   try {
-    const post = await createPost();
+    const post = await createPost(DEMO_DAY_ID);
+    return c.json<UiResponse>({ navigateTo: postUrl(post.id) }, 200);
+  } catch (error) {
+    console.error(`Error creating demo post: ${error}`);
+    return c.json<UiResponse>({ showToast: 'Failed to create demo post' }, 200);
+  }
+});
 
+/**
+ * "Create today's post": the same thing the daily scheduler does, by hand. It shares the
+ * once-per-date guard, so pressing it when today's post exists only opens that post.
+ */
+menu.post('/post-create-today', async (c) => {
+  try {
+    const outcome = await createDailyPost(redisStore, new Date(), (dayId) =>
+      createPost(dayId)
+    );
+    if (outcome.postId === null) {
+      return c.json<UiResponse>(
+        { showToast: "Today's post is being created. Try again in a moment." },
+        200
+      );
+    }
+    return c.json<UiResponse>({ navigateTo: postUrl(outcome.postId) }, 200);
+  } catch (error) {
+    console.error(`Error creating today's post: ${error}`);
     return c.json<UiResponse>(
-      {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
-      },
+      { showToast: "Failed to create today's post" },
       200
     );
-  } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<UiResponse>(
-      {
-        showToast: 'Failed to create post',
-      },
-      400
-    );
   }
+});
+
+/**
+ * "Create post for day...": asks for a day id in a form. The form's own endpoint
+ * (routes/forms.ts) validates it against the catalog and creates the post.
+ */
+menu.post('/post-create-day', (c) => {
+  const list = DAY_IDS.map((id) => `${id} ${getDay(id)?.title ?? ''}`.trim());
+  return c.json<UiResponse>(
+    {
+      showForm: {
+        name: 'createDayPost',
+        form: {
+          title: 'Create post for day',
+          description: 'Makes a real post tied to this catalog day.',
+          acceptLabel: 'Create post',
+          fields: [
+            {
+              type: 'string',
+              name: 'dayId',
+              label: 'Day id',
+              helpText: list.join(' | '),
+              required: true,
+            },
+          ],
+        },
+      },
+    },
+    200
+  );
 });
 
 menu.post('/example-form', async (c) => {

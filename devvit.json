@@ -20,8 +20,22 @@
   "menu": {
     "items": [
       {
-        "label": "Create a new post",
-        "description": "destroy-the-city",
+        "label": "Create today's post",
+        "description": "Same as the daily scheduler: today's day, once per date",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/post-create-today"
+      },
+      {
+        "label": "Create post for day...",
+        "description": "Asks for a day id and creates a post tied to that day",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/post-create-day"
+      },
+      {
+        "label": "Create demo post",
+        "description": "A post fixed to the demo day (for the judges)",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
@@ -50,7 +64,20 @@
     ]
   },
   "forms": {
-    "exampleForm": "/internal/form/example-submit"
+    "exampleForm": "/internal/form/example-submit",
+    "createDayPost": "/internal/form/create-day-post"
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "0 13 * * *"
+      }
+    }
+  },
+  "permissions": {
+    "redis": true,
+    "reddit": true
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

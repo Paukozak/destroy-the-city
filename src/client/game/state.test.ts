@@ -14,6 +14,7 @@ import {
   sparkBlocked,
 } from './state';
 import type { PlanAction, PlanState } from './state';
+import type { ToolKind } from '../../shared/sim';
 
 function play(actions: PlanAction[], from?: PlanState): PlanState {
   return actions.reduce(planReducer, from ?? createPlanState(DEMO_DAY.loadout));
@@ -311,6 +312,135 @@ describe('hidden dev mode', () => {
     expect(slotsOf(dev).map((s) => s.tool)).toEqual([...DEV_LOADOUT]);
     const back = planReducer(dev, { type: 'toggleDev' });
     expect(slotsOf(back).map((s) => s.tool)).toEqual([...DEMO_DAY.loadout]);
+  });
+
+  describe('player view', () => {
+    const dayTools = DEMO_DAY.loadout;
+
+    it('shows only the own tools of the day, and starts clean', () => {
+      const s = play([
+        { type: 'toggleDev' },
+        { type: 'selectTool', tool: 'meteor' },
+        { type: 'place', row: 2, col: 2 },
+        { type: 'togglePlayerView' },
+      ]);
+      expect(s.dev).toBe(true);
+      expect(s.playerView).toBe(true);
+      expect(s.placements).toEqual([]);
+      expect(slotsOf(s).map((x) => x.tool)).toEqual([...dayTools]);
+    });
+
+    it('toggles back to all tools', () => {
+      const s = play([
+        { type: 'toggleDev' },
+        { type: 'togglePlayerView' },
+        { type: 'togglePlayerView' },
+      ]);
+      expect(slotsOf(s).map((x) => x.tool)).toEqual([...DEV_LOADOUT]);
+    });
+
+    it('does nothing outside dev mode', () => {
+      const s = play([{ type: 'togglePlayerView' }]);
+      expect(s.playerView).toBe(false);
+      expect(slotsOf(s).map((x) => x.tool)).toEqual([...dayTools]);
+    });
+
+    it('is still practice: it can never be turned into a submission', () => {
+      const s = play([
+        { type: 'toggleDev' },
+        { type: 'togglePlayerView' },
+        { type: 'selectTool', tool: dayTools[0] as ToolKind },
+        { type: 'place', row: 1, col: 1 },
+      ]);
+      expect(s.placements).toHaveLength(1);
+      expect(buildSubmission(s)).toBeNull();
+    });
+
+    it('a picked practice day brings its own tools, kept by player view', () => {
+      const other = ['spark', 'rain', 'bulldozer'] as const;
+      const s = play([
+        { type: 'toggleDev' },
+        { type: 'togglePlayerView' },
+        { type: 'setLoadout', loadout: other },
+      ]);
+      expect(slotsOf(s).map((x) => x.tool)).toEqual([...other]);
+      expect(s.playerView).toBe(true);
+      const all = planReducer(s, { type: 'togglePlayerView' });
+      expect(slotsOf(all).map((x) => x.tool)).toEqual([...DEV_LOADOUT]);
+    });
+
+    it('leaving dev mode drops player view', () => {
+      const s = play([
+        { type: 'toggleDev' },
+        { type: 'togglePlayerView' },
+        { type: 'toggleDev' },
+      ]);
+      expect(s.dev).toBe(false);
+      expect(s.playerView).toBe(false);
+    });
+  });
+
+  describe('lift a placed tool by tapping its cell', () => {
+    const placedSpark = () =>
+      play([
+        { type: 'selectTool', tool: 'spark' },
+        { type: 'place', row: 3, col: 4 },
+      ]);
+
+    it('picks the tool up, so it can be placed somewhere else', () => {
+      const lifted = planReducer(placedSpark(), {
+        type: 'liftAt',
+        row: 3,
+        col: 4,
+      });
+      expect(lifted.tool).toBe('spark');
+      expect(lifted.placements).toEqual([]);
+      const moved = planReducer(lifted, { type: 'place', row: 6, col: 6 });
+      expect(moved.placements).toEqual([{ tool: 'spark', row: 6, col: 6 }]);
+      expect(moved.lifted).toBeNull();
+    });
+
+    it('puts it back where it was if the player gives up', () => {
+      const lifted = planReducer(placedSpark(), {
+        type: 'liftAt',
+        row: 3,
+        col: 4,
+      });
+      const back = planReducer(lifted, { type: 'cancel' });
+      expect(back.placements).toEqual([{ tool: 'spark', row: 3, col: 4 }]);
+      expect(back.tool).toBeNull();
+    });
+
+    it('ignores a cell with nothing placed, and does nothing while a tool is picked', () => {
+      const s = placedSpark();
+      expect(planReducer(s, { type: 'liftAt', row: 0, col: 0 })).toBe(s);
+      const picked = planReducer(s, {
+        type: 'selectTool',
+        tool: DEMO_DAY.loadout.find((t) => t !== 'spark') as ToolKind,
+      });
+      expect(planReducer(picked, { type: 'liftAt', row: 3, col: 4 })).toBe(
+        picked
+      );
+    });
+
+    it('keeps the orientation of a Bulldozer', () => {
+      const s = play([
+        { type: 'selectTool', tool: 'bulldozer' },
+        { type: 'toggleOrientation' },
+        { type: 'place', row: 5, col: 5 },
+      ]);
+      const lifted = planReducer(s, { type: 'liftAt', row: 5, col: 5 });
+      expect(lifted.tool).toBe('bulldozer');
+      expect(lifted.orientation).toBe('v');
+    });
+
+    it('does not lift the wind (it has no cell)', () => {
+      const s = play([
+        { type: 'selectTool', tool: 'wind' },
+        { type: 'pickWind', dir: 'N' },
+      ]);
+      expect(planReducer(s, { type: 'liftAt', row: 0, col: 0 })).toBe(s);
+    });
   });
 
   it('can use Meteor and Rain in dev mode', () => {

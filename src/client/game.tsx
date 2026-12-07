@@ -257,6 +257,17 @@ const Game = ({
   const onCellTap = (row: number, col: number) => {
     if (planning && plan.tool !== null) return;
     const index = row * 12 + col;
+    // A tool already placed here: pick it up, so it can be moved.
+    if (
+      planning &&
+      plan.placements.some(
+        (p) => p.tool !== 'wind' && p.row === row && p.col === col
+      )
+    ) {
+      setInspected(null);
+      dispatch({ type: 'liftAt', row, col });
+      return;
+    }
     setInspected((prev) => (prev === index ? null : index));
   };
 
@@ -306,7 +317,8 @@ const Game = ({
     // payload that could ever be sent to a server.
     const submission = buildSubmission(plan);
     const placements: readonly Placement[] = submission ?? plan.placements;
-    const runDay: Day = plan.dev ? { ...DAY, loadout: DEV_LOADOUT } : DAY;
+    const runDay: Day =
+      plan.dev && !plan.playerView ? { ...DAY, loadout: DEV_LOADOUT } : DAY;
     const local = simulate(runDay, placements);
     if (!local.ok) {
       setError(local.errors.join(' '));
@@ -352,6 +364,11 @@ const Game = ({
 
   const onPickDevDay = (id: string) => {
     setDevDayId(id);
+    // The day's own tools, for PLAYER VIEW. (Dev mode without it keeps all of them.)
+    const picked = getDay(id);
+    if (picked !== undefined) {
+      dispatch({ type: 'setLoadout', loadout: picked.loadout });
+    }
     backToPlan(true);
   };
 
@@ -360,6 +377,11 @@ const Game = ({
     taps.current = counter;
     if (triggered) {
       dispatch({ type: 'toggleDev' });
+      if (plan.dev) {
+        // Leaving dev mode: back to the post's own day and tools.
+        setDevDayId(null);
+        dispatch({ type: 'setLoadout', loadout: postDay.loadout });
+      }
       backToPlan(false);
     }
   };
@@ -465,7 +487,22 @@ const Game = ({
           onHelp={() => setShowHelp(true)}
         />
         {plan.dev && (
-          <div className="devbar">DEV MODE: ALL TOOLS. NOT SCORED.</div>
+          <div className="devbar">
+            {plan.playerView
+              ? "PLAYER VIEW: THE DAY'S OWN TOOLS. NOT SCORED."
+              : 'DEV MODE: ALL TOOLS. NOT SCORED.'}
+            <button
+              type="button"
+              className={`btn${plan.playerView ? ' sel' : ''}`}
+              aria-pressed={plan.playerView}
+              onClick={() => {
+                dispatch({ type: 'togglePlayerView' });
+                backToPlan(false);
+              }}
+            >
+              PLAYER VIEW
+            </button>
+          </div>
         )}
         {plan.dev && (
           <DayPicker

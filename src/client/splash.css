@@ -1,0 +1,233 @@
+/*
+ * The feed card. Same look as the game window (docs/reference/destroy-the-city-thumbnail.png):
+ * flat fills, ONE outline, no shadows or gradients, only the 6 palette colors on the window and
+ * text. The little city uses the board sprites (--spr-* variables from injectSprites()).
+ */
+:root {
+  --navy-dark: #120c33;
+  --navy: #1b1446;
+  --purple: #3c2a8f;
+  --orange: #f47b2a;
+  --teal: #5ed4c6;
+  --cream: #f1e3c2;
+}
+html,
+body {
+  margin: 0;
+  background: var(--navy-dark);
+}
+.splash {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 8px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: 'DTC Pixel';
+  text-transform: uppercase;
+  color: var(--cream);
+  line-height: 1.25;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.splash-window {
+  width: 100%;
+  max-width: 400px;
+  background: var(--navy);
+  border: 3px solid var(--purple);
+}
+.splash-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  background: var(--purple);
+  font-size: 11px;
+}
+.splash-bar .flame {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--spr-flame0) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+.splash-bar .name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Window buttons like the thumbnail: cream squares with a dark glyph (minimize, maximize, close). */
+.splash-bar .sq {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--cream);
+  color: var(--navy-dark);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
+}
+.splash-bar .sq.min::before {
+  content: '';
+  width: 8px;
+  height: 2px;
+  background: var(--navy-dark);
+  align-self: end;
+  margin-bottom: 3px;
+}
+.splash-bar .sq.max::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--navy-dark);
+  box-sizing: border-box;
+}
+/* The stage: the thumbnail's composition. The title is HTML text over the scene (3:2 like the thumbnail). */
+.stage {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  container-type: inline-size;
+  background: var(--navy);
+  overflow: hidden;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.stage-title {
+  position: absolute;
+  top: 14%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: 700;
+  line-height: 0.95;
+  /* One outline, like the thumbnail letters: a stroke, not a shadow. */
+  -webkit-text-stroke: 0.04em var(--navy-dark);
+  paint-order: stroke fill;
+}
+.stage-title .t1 {
+  font-size: 14cqw;
+  color: var(--orange);
+}
+.stage-title .t2 {
+  font-size: 12.5cqw;
+  color: var(--teal);
+}
+.stage-day {
+  position: absolute;
+  top: 58%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 4cqw;
+  color: var(--cream);
+  padding-bottom: 0.25em;
+  border-bottom: 2px solid var(--orange);
+}
+/* Flames and smoke: frames take turns. Reduced motion shows the first frame only. */
+.anim {
+  visibility: hidden;
+}
+.fl {
+  animation: frame3 0.9s steps(1, end) infinite;
+}
+.fl1 {
+  animation-delay: 0.3s;
+}
+.fl2 {
+  animation-delay: 0.6s;
+}
+.sm {
+  animation: frame2 1.6s steps(1, end) infinite;
+}
+.sm1 {
+  animation-delay: 0.8s;
+}
+@keyframes frame3 {
+  0% {
+    visibility: visible;
+  }
+  33.3% {
+    visibility: hidden;
+  }
+}
+@keyframes frame2 {
+  0% {
+    visibility: visible;
+  }
+  50% {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim {
+    animation: none;
+  }
+  .fl0,
+  .sm0 {
+    visibility: visible;
+  }
+}
+.splash-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.splash-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  text-align: left;
+}
+.splash-line {
+  font-size: 11px;
+  color: var(--cream);
+}
+.splash-chip {
+  padding: 2px 8px;
+  font-size: 11px;
+  background: var(--navy-dark);
+  color: var(--teal);
+  border: 2px solid var(--teal);
+}
+.splash-play {
+  font-family: inherit;
+  font-size: 16px;
+  text-transform: uppercase;
+  min-height: 40px;
+  padding: 6px 20px;
+  flex: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--orange);
+  color: var(--navy-dark);
+  cursor: pointer;
+}
+.splash-play:active {
+  background: var(--cream);
+}
+.splash-loading {
+  font-size: 11px;
+  color: var(--teal);
+}
+.splash-font {
+  background: var(--orange);
+  color: var(--navy-dark);
+  padding: 4px 8px;
+  text-transform: none;
+  font-family: sans-serif;
+}

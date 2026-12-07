@@ -158,6 +158,19 @@ body {
   text-transform: none;
 }
 
+.devbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.devbar .btn {
+  flex: none;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
 /* Dev mode: one button per catalog day, to practice any of them. */
 .daypicker {
   display: flex;
@@ -167,7 +180,7 @@ body {
   background: var(--navy);
 }
 
-/* Title bar, like the thumbnail: purple bar, flame, name, three square buttons. */
+/* Title bar, like the thumbnail: purple bar, flame, name and one square help button. */
 .titlebar {
   display: flex;
   align-items: center;
@@ -196,8 +209,8 @@ body {
 
 /*
  * The whole title must always show. "DESTROY_THE_CITY.EXE" is about 14.2 times as wide as its
- * font size, and next to it the bar holds the flame, the three buttons, the gaps and the
- * padding (128 px). So the font is whatever fits in the room left, up to 16 px: 16 px when
+ * font size, and next to it the bar holds the flame, the help button, the gaps and the
+ * padding (76 px). So the font is whatever fits in the room left, up to 16 px: 16 px when
  * there is space, smaller on narrow screens, with no steps in between. The title bar is a
  * size container so it can measure itself, not the screen (a scrollbar changes the room).
  */
@@ -205,7 +218,7 @@ body {
   container-type: inline-size;
 }
 .title {
-  font-size: min(16px, calc((100cqw - 128px) / 14.2));
+  font-size: min(16px, calc((100cqw - 76px) / 14.2));
 }
 
 /* Very narrow screens: a smaller flame as well. */
@@ -229,15 +242,6 @@ body {
   display: grid;
   place-items: center;
   font-size: 12px;
-}
-
-.winbtn.min::before {
-  content: '';
-  width: 10px;
-  height: 2px;
-  background: var(--navy-dark);
-  align-self: end;
-  margin-bottom: 4px;
 }
 
 /* `.game button` makes text inherit the cream color, so set the dark glyph explicitly. */

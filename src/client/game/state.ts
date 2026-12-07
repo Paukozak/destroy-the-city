@@ -29,6 +29,11 @@ export interface PlanState {
   /** The loadout of the day. Dev mode swaps it for DEV_LOADOUT. */
   readonly baseLoadout: readonly ToolKind[];
   readonly dev: boolean;
+  /**
+   * Dev mode only: play with the selected day's OWN tools, exactly as a player sees it. Still
+   * practice: dev runs are never submitted.
+   */
+  readonly playerView: boolean;
   readonly placements: readonly Placement[];
   /** The picked tool, or null when the player is just looking around. */
   readonly tool: ToolKind | null;
@@ -49,6 +54,7 @@ export function createPlanState(baseLoadout: readonly ToolKind[]): PlanState {
   return {
     baseLoadout,
     dev: false,
+    playerView: false,
     placements: [],
     tool: null,
     target: null,
@@ -74,10 +80,13 @@ export type PlanAction =
   | { type: 'cancel' }
   | { type: 'undo' }
   | { type: 'clear' }
-  | { type: 'toggleDev' };
+  | { type: 'liftAt'; row: number; col: number }
+  | { type: 'toggleDev' }
+  | { type: 'togglePlayerView' }
+  | { type: 'setLoadout'; loadout: readonly ToolKind[] };
 
 export function loadoutOf(s: PlanState): readonly ToolKind[] {
-  return s.dev ? DEV_LOADOUT : s.baseLoadout;
+  return s.dev && !s.playerView ? DEV_LOADOUT : s.baseLoadout;
 }
 
 function usedCount(s: PlanState, tool: ToolKind): number {
@@ -179,6 +188,24 @@ export function planReducer(s: PlanState, action: PlanAction): PlanState {
           old.tool === 'bulldozer' ? old.orientation : base.orientation,
       };
     }
+    case 'liftAt': {
+      // A tap on a cell that holds a placed tool picks that tool up, to move it. Giving up
+      // (cancel, another tool, letting go outside the board) puts it back where it was.
+      if (s.tool !== null) return s;
+      const at = s.placements.findIndex(
+        (p) => p.tool !== 'wind' && p.row === action.row && p.col === action.col
+      );
+      const old = s.placements[at];
+      if (old === undefined || old.tool === 'wind') return s;
+      return {
+        ...s,
+        placements: s.placements.filter((_, i) => i !== at),
+        lifted: old,
+        tool: old.tool,
+        target: null,
+        orientation: old.tool === 'bulldozer' ? old.orientation : s.orientation,
+      };
+    }
     case 'aim':
       if (s.tool === null || s.tool === 'wind') return s;
       return { ...s, target: { row: action.row, col: action.col } };
@@ -206,6 +233,22 @@ export function planReducer(s: PlanState, action: PlanAction): PlanState {
       return { ...s, placements: [], lifted: null, tool: null, target: null };
     case 'toggleDev':
       return { ...createPlanState(s.baseLoadout), dev: !s.dev };
+    case 'togglePlayerView':
+      // Only in dev mode. The tools change, so the board starts clean.
+      return s.dev
+        ? {
+            ...createPlanState(s.baseLoadout),
+            dev: true,
+            playerView: !s.playerView,
+          }
+        : s;
+    case 'setLoadout':
+      // The practice day changed: its own tools become the base loadout. Board starts clean.
+      return {
+        ...createPlanState(action.loadout),
+        dev: s.dev,
+        playerView: s.playerView,
+      };
   }
 }
 

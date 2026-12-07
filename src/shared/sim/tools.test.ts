@@ -13,6 +13,8 @@ import {
   withCell,
   errorsOf,
 } from './testkit';
+import { parseMap } from './grid';
+import { sparkBlockReason } from './simulate';
 import type { Direction } from './types';
 
 describe('spark', () => {
@@ -31,6 +33,43 @@ describe('spark', () => {
     expect(errorsOf(['t'], [rain(0, 0), spark(0, 0)])[0]).toContain(
       'nothing to light'
     );
+  });
+
+  it('says why a Spark is refused (reason per case)', () => {
+    const rows = ['ttttt', 'ttttt', 'ttttt', 'ttttt', 'ttttt'];
+    const parsed = parseMap(makeMap(rows));
+    if (!('elements' in parsed)) throw new Error('bad map');
+    const start = parsed.elements;
+    // Lit by the Meteor shockwave (ring at distance 2 from the impact).
+    expect(sparkBlockReason(start, [meteor(2, 2)], 0, 0)).toBe('shockwave');
+    // Destroyed by the Meteor impact or by the Dozer line.
+    expect(sparkBlockReason(start, [meteor(2, 2)], 2, 2)).toBe('destroyed');
+    expect(sparkBlockReason(start, [bulldozer(0, 0, 'h')], 0, 1)).toBe(
+      'destroyed'
+    );
+    // Wet from a Rain.
+    expect(sparkBlockReason(start, [rain(2, 2)], 2, 2)).toBe('wet');
+    // Fine: a dry intact tree.
+    expect(sparkBlockReason(start, [], 2, 2)).toBeNull();
+    // Ground, road, water, ruins and outside the board.
+    const flat = parseMap(makeMap(['.=~#']));
+    if (!('elements' in flat)) throw new Error('bad map');
+    for (const c of [0, 1, 2, 3]) {
+      expect(sparkBlockReason(flat.elements, [], 0, c)).toBe('ground');
+    }
+    expect(sparkBlockReason(start, [], 12, 0)).toBe('ground');
+  });
+
+  it('the server rejection names the reason', () => {
+    const rows = ['ttttt', 'ttttt', 'ttttt', 'ttttt', 'ttttt'];
+    expect(errorsOf(rows, [meteor(2, 2), spark(0, 0)])[0]).toContain(
+      '(shockwave)'
+    );
+    expect(errorsOf(rows, [meteor(2, 2), spark(2, 2)])[0]).toContain(
+      '(destroyed)'
+    );
+    expect(errorsOf(rows, [rain(2, 2), spark(2, 2)])[0]).toContain('(wet)');
+    expect(errorsOf(['.'], [spark(0, 0)])[0]).toContain('(ground)');
   });
 
   it('is rejected on ground, road, pond or ruins (Spark guard)', () => {

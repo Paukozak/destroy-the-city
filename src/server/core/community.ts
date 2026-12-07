@@ -171,6 +171,34 @@ export async function resetCommunityDay(
   }
 }
 
+/**
+ * Every key `resetEverything` deletes, for the given day ids: the heat, stats, score table and
+ * results of each day, and the streaks. Pure, so it can be tested and
+ * reported without touching Redis.
+ */
+export function everythingKeys(dayIds: readonly string[]): string[] {
+  const keys: string[] = [];
+  for (const id of dayIds) {
+    keys.push(heatKey(id), statsKey(id), scoresKey(id), resultsKey(id));
+  }
+  keys.push(STREAKS_KEY);
+  return keys;
+}
+
+/**
+ * DESTRUCTIVE testing aid: wipes the community data and every user's result for ALL the given
+ * days, plus the streaks. Returns the keys it deleted. Not touched: `dtc:post-day` (post
+ * metadata, so every post keeps its day) and the daily-post guard (`dtc:daily`).
+ */
+export async function resetEverything(
+  store: CommunityStore,
+  dayIds: readonly string[]
+): Promise<string[]> {
+  const keys = everythingKeys(dayIds);
+  for (const key of keys) await store.deleteKey(key);
+  return keys;
+}
+
 // ---- Reading ----
 
 function toCount(raw: string | undefined): number {

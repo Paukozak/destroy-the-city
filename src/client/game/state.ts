@@ -2,7 +2,8 @@
 // Pure and DOM free so it can be tested. It only decides what the player is doing: every
 // rule (what a tool covers, what a run does) lives in src/shared/sim.
 
-import { FIRE_SOURCES, canLightCell, fitPlacement } from '../../shared/sim';
+import { FIRE_SOURCES, fitPlacement, sparkBlockReason } from '../../shared/sim';
+import type { SparkBlock } from '../../shared/sim';
 import type {
   Direction,
   Element,
@@ -119,16 +120,30 @@ export function sparkBlocked(
   start: readonly Element[],
   aimed: Placement | null
 ): boolean {
-  return (
-    aimed !== null &&
-    aimed.tool === 'spark' &&
-    !canLightCell(start, s.placements, aimed.row, aimed.col)
-  );
+  return sparkBlockedReason(s, start, aimed) !== null;
 }
 
-/** What the coach says while a blocked Spark is being aimed. */
+/** Same check as sparkBlocked, but says WHY (null when the Spark is fine or is not a Spark). */
+export function sparkBlockedReason(
+  s: PlanState,
+  start: readonly Element[],
+  aimed: Placement | null
+): SparkBlock | null {
+  if (aimed === null || aimed.tool !== 'spark') return null;
+  return sparkBlockReason(start, s.placements, aimed.row, aimed.col);
+}
+
+/** What the coach says for bare ground, road, water or ruins. */
 export const SPARK_BLOCKED_TEXT =
   'NOTHING TO LIGHT HERE. PICK A TREE, HOUSE OR OTHER BUILDING.';
+
+/** What the coach says for each reason a Spark is refused. */
+export const SPARK_BLOCK_TEXT: Readonly<Record<SparkBlock, string>> = {
+  shockwave: 'THE METEOR ALREADY LIGHTS THIS ONE. TRY ANOTHER SPOT.',
+  destroyed: 'THIS ONE IS ALREADY DESTROYED.',
+  wet: "THIS ONE IS WET. IT WON'T CATCH FIRE.",
+  ground: SPARK_BLOCKED_TEXT,
+};
 
 /** Go needs at least one fire source placed. Fewer than 3 tools is fine (practice). */
 export function canGo(s: PlanState): boolean {

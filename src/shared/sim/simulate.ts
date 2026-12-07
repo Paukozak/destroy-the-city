@@ -145,6 +145,21 @@ function lightable(cell: Cell): boolean {
   return isFlammable(cell.element) && cell.status === 'intact' && !cell.wet;
 }
 
+/**
+ * Why a Spark has nothing to light: `shockwave` (the Meteor's shockwave or a blast already lit
+ * the cell), `destroyed` (the Meteor or the Dozer destroyed it), `wet` (a Rain wet it) or
+ * `ground` (bare ground, road, water or ruins: nothing flammable). Checked in that order.
+ */
+export type SparkBlock = 'shockwave' | 'destroyed' | 'wet' | 'ground';
+
+function blockReason(cell: Cell): SparkBlock | null {
+  if (cell.status === 'burning') return 'shockwave';
+  if (cell.status === 'destroyed') return 'destroyed';
+  if (!isFlammable(cell.element)) return 'ground';
+  if (cell.wet) return 'wet';
+  return null;
+}
+
 /** Applies the tools at tick 0 in the fixed order. Returns the wind directions. */
 function applyTools(
   cells: MutableCell[],
@@ -355,14 +370,28 @@ export function canLightCell(
   row: number,
   col: number
 ): boolean {
-  if (!inBounds(row, col)) return false;
+  return sparkBlockReason(start, others, row, col) === null;
+}
+
+/**
+ * The reason a Spark on (row, col) would have nothing to light, given the OTHER tools in the
+ * plan, or null when it can light the cell. Same rule as canLightCell (outside the board counts
+ * as `ground`). The client uses it to say WHY the Spark is refused.
+ */
+export function sparkBlockReason(
+  start: readonly Element[],
+  others: readonly Placement[],
+  row: number,
+  col: number
+): SparkBlock | null {
+  if (!inBounds(row, col)) return 'ground';
   const cells = buildStartCells(start) as MutableCell[];
   applyTools(
     cells,
     others.filter((p) => p.tool !== 'spark'),
     newEvents()
   );
-  return lightable(cellAt(cells, indexOf(row, col)));
+  return blockReason(cellAt(cells, indexOf(row, col)));
 }
 
 /**
@@ -412,7 +441,7 @@ export function simulate(
       ok: false,
       errors: deadSparks.map(
         (i) =>
-          `spark at (${Math.floor(i / GRID_SIZE)}, ${i % GRID_SIZE}): nothing to light there`
+          `spark at (${Math.floor(i / GRID_SIZE)}, ${i % GRID_SIZE}): nothing to light there (${blockReason(cellAt(cells, i)) ?? 'ground'})`
       ),
     };
   }

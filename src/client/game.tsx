@@ -72,8 +72,9 @@ import {
   createPlanState,
   planReducer,
   previewOf,
-  SPARK_BLOCKED_TEXT,
+  SPARK_BLOCK_TEXT,
   sparkBlocked,
+  sparkBlockedReason,
   registerTap,
   slotsOf,
 } from './game/state';
@@ -217,7 +218,8 @@ const Game = ({
   }, [phase, run, frameIdx, fast]);
 
   const preview = previewOf(plan);
-  const previewBad = sparkBlocked(plan, START_ELEMENTS, preview);
+  const previewBlock = sparkBlockedReason(plan, START_ELEMENTS, preview);
+  const previewBad = previewBlock !== null;
   const previewCells = useMemo(
     () => new Set(preview ? footprint(preview).cells : []),
     [preview]
@@ -424,7 +426,7 @@ const Game = ({
     if (plan.tool === null && inspected !== null && cells[inspected]) {
       return inspectCoach(cells[inspected], lots[inspected] ?? null);
     }
-    if (previewBad) return { title: SPARK_BLOCKED_TEXT };
+    if (previewBlock !== null) return { title: SPARK_BLOCK_TEXT[previewBlock] };
     const line = coachLine({
       tool: plan.tool,
       previewing: preview !== null,

@@ -4,8 +4,13 @@ import { context } from '@devvit/web/server';
 import { dayIdForTarget, resetResult } from '../core/attempts';
 import { createDailyPost } from '../core/daily';
 import { createPost } from '../core/post';
-import { resetCommunityDay } from '../core/community';
-import { DAY_IDS, DEMO_DAY_ID, getDay } from '../../shared/days';
+import { resetEverything } from '../core/community';
+import {
+  DAY_IDS,
+  DEMO_DAY_ID,
+  LEGACY_DAY_IDS,
+  getDay,
+} from '../../shared/days';
 import { redisStore } from '../core/redis-store';
 
 export const menu = new Hono();
@@ -79,21 +84,6 @@ menu.post('/post-create-day', (c) => {
   );
 });
 
-menu.post('/example-form', async (c) => {
-  return c.json<UiResponse>(
-    {
-      showForm: {
-        name: 'exampleForm',
-        form: {
-          title: 'Example form',
-          fields: [{ name: 'message', label: 'Message', type: 'string' }],
-        },
-      },
-    },
-    200
-  );
-});
-
 /**
  * Testing aid, moderators only (devvit.json: forUserType "moderator"). Deletes the caller's
  * OWN scored result for the day of the post the menu was pressed on, or for the demo day if
@@ -132,16 +122,21 @@ menu.post('/reset-score', async (c) => {
 
 /**
  * DESTRUCTIVE testing aid, moderators only (devvit.json: forUserType "moderator"). Wipes the
- * community data and every user's result for the DEMO day, so the demo starts clean. The day is
- * fixed on the server: nothing in the request picks what is deleted.
+ * community data and every user's result for EVERY catalog day (and the legacy ids), the
+ * streaks, so everything starts clean. Post metadata (`dtc:post-day`) and the daily-post guard
+ * (`dtc:daily`) are kept. What is deleted is fixed on
+ * the server: nothing in the request picks it.
  */
 menu.post('/reset-community', async (c) => {
   try {
-    await resetCommunityDay(redisStore, DEMO_DAY_ID);
+    const keys = await resetEverything(redisStore, [
+      ...DAY_IDS,
+      ...Object.keys(LEGACY_DAY_IDS),
+    ]);
+    console.log(`Reset: deleted ${keys.length} keys: ${keys.join(', ')}`);
     return c.json<UiResponse>(
       {
-        showToast:
-          'Community data and all results for the demo day were deleted.',
+        showToast: 'Deleted all results, community data and streaks.',
       },
       200
     );

@@ -1,4 +1,11 @@
-export { canLightCell, setupBoard, simulate, simulateStats } from './simulate';
+export {
+  canLightCell,
+  setupBoard,
+  simulate,
+  simulateStats,
+  sparkBlockReason,
+} from './simulate';
+export type { SparkBlock } from './simulate';
 export { validateDay, validatePlacements } from './validate';
 export { evaluateMission } from './mission';
 export { parseMap } from './grid';

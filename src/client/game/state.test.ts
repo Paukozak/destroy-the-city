@@ -10,8 +10,10 @@ import {
   previewOf,
   registerTap,
   SPARK_BLOCKED_TEXT,
+  SPARK_BLOCK_TEXT,
   slotsOf,
   sparkBlocked,
+  sparkBlockedReason,
 } from './state';
 import type { PlanAction, PlanState } from './state';
 import type { ToolKind } from '../../shared/sim';
@@ -513,6 +515,30 @@ describe('Spark guard', () => {
     ]);
     const s = aimAt(tank[0], tank[1], dozed);
     expect(sparkBlocked(s, start.elements, previewOf(s))).toBe(true);
+  });
+
+  it('gives a specific message per reason', () => {
+    expect(SPARK_BLOCK_TEXT.shockwave).toBe(
+      'THE METEOR ALREADY LIGHTS THIS ONE. TRY ANOTHER SPOT.'
+    );
+    expect(SPARK_BLOCK_TEXT.destroyed).toBe('THIS ONE IS ALREADY DESTROYED.');
+    expect(SPARK_BLOCK_TEXT.wet).toBe("THIS ONE IS WET. IT WON'T CATCH FIRE.");
+    expect(SPARK_BLOCK_TEXT.ground).toBe(SPARK_BLOCKED_TEXT);
+    // Through the plan state: a Dozer on a tank, then a Spark aimed at it.
+    const tank = DEMO_DAY.map.flatMap((row, r) =>
+      [...row].flatMap((ch, c) => (ch === 'k' ? [[r, c] as const] : []))
+    )[0];
+    if (tank === undefined) throw new Error('no tank');
+    const dozed = play([
+      { type: 'selectTool', tool: 'bulldozer' },
+      { type: 'place', row: tank[0], col: tank[1] },
+    ]);
+    const s = aimAt(tank[0], tank[1], dozed);
+    expect(sparkBlockedReason(s, start.elements, previewOf(s))).toBe(
+      'destroyed'
+    );
+    const g = aimAt(0, 0);
+    expect(sparkBlockedReason(g, start.elements, null)).toBeNull();
   });
 
   it('only concerns the Spark, and has a clear message', () => {

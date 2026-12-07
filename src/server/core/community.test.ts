@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_DAY } from '../../shared/days';
+import { DAY_IDS, DEMO_DAY, getDay } from '../../shared/days';
 import type { Day, Placement } from '../../shared/sim';
 import { HEAT_TOOLS } from '../../shared/api';
-import { resultsKey } from './attempts';
+import { POST_DAY_KEY, registerPostDay, resultsKey } from './attempts';
 import {
   STREAKS_KEY,
+  everythingKeys,
+  resetEverything,
   currentStreak,
   heatFields,
   heatKey,
@@ -436,5 +438,64 @@ describe('resetCommunityDay', () => {
   it('is harmless on a day with no data', async () => {
     const { store } = fakeStore();
     await expect(resetCommunityDay(store, DAY.id)).resolves.toBeUndefined();
+  });
+});
+
+describe('resetEverything', () => {
+  const dayOf = (id: string) => getDay(id) as Day;
+
+  it('lists the keys of every day plus the streaks', () => {
+    const keys = everythingKeys(DAY_IDS);
+    expect(keys).toHaveLength(DAY_IDS.length * 4 + 1);
+    for (const id of DAY_IDS) {
+      for (const key of [
+        heatKey(id),
+        statsKey(id),
+        scoresKey(id),
+        resultsKey(id),
+      ]) {
+        expect(keys).toContain(key);
+      }
+    }
+    expect(keys).toContain('dtc:streaks');
+    // Post metadata and the daily-post guard are NOT part of it.
+    expect(keys).not.toContain('dtc:post-day');
+    expect(keys).not.toContain('dtc:daily');
+  });
+
+  it('wipes every day and the streaks, and keeps post-day and daily', async () => {
+    const { store, hashes } = fakeStore();
+    for (const id of DAY_IDS) {
+      await submitAndRecord(store, dayOf(id), 't2_a', WIN, AT);
+      await registerPostDay(store, `t3_${id}`, id);
+    }
+    expect(hashes.has(STREAKS_KEY)).toBe(true);
+    expect(hashes.has(POST_DAY_KEY)).toBe(true);
+    await store.set('dtc:daily', '2026-12-10', 't3_x');
+
+    const deleted = await resetEverything(store, DAY_IDS);
+
+    expect(deleted).toEqual(everythingKeys(DAY_IDS));
+    for (const key of deleted) expect(hashes.has(key), key).toBe(false);
+    expect(deleted).not.toContain(POST_DAY_KEY);
+    for (const id of DAY_IDS) {
+      expect(hashes.get(POST_DAY_KEY)?.get(`t3_${id}`)).toBe(id);
+    }
+    expect(hashes.get('dtc:daily')?.get('2026-12-10')).toBe('t3_x');
+    expect([...hashes.keys()].sort()).toEqual(['dtc:daily', POST_DAY_KEY]);
+  });
+
+  it('leaves keys that are not its own', async () => {
+    const { store, hashes } = fakeStore();
+    await store.set('dtc:daily', '2026-12-10', 't3_x');
+    await resetEverything(store, DAY_IDS);
+    expect(hashes.get('dtc:daily')?.get('2026-12-10')).toBe('t3_x');
+  });
+
+  it('is harmless on an empty store', async () => {
+    const { store } = fakeStore();
+    await expect(resetEverything(store, DAY_IDS)).resolves.toHaveLength(
+      DAY_IDS.length * 4 + 1
+    );
   });
 });

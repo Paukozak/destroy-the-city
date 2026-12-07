@@ -49,22 +49,14 @@
       },
       {
         "label": "DELETE ALL community data + results (testing)",
-        "description": "DESTRUCTIVE: wipes heatmap, stats and every player's result for the demo day",
+        "description": "DESTRUCTIVE: wipes heatmap, stats and every result of ALL days, plus streaks and post-day records",
         "location": ["post", "subreddit"],
         "forUserType": "moderator",
         "endpoint": "/internal/menu/reset-community"
-      },
-      {
-        "label": "Example form",
-        "description": "Show a simple form",
-        "location": "subreddit",
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
       }
     ]
   },
   "forms": {
-    "exampleForm": "/internal/form/example-submit",
     "createDayPost": "/internal/form/create-day-post"
   },
   "scheduler": {

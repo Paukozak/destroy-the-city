@@ -9,6 +9,7 @@ import type { CommunityStore } from './community';
  * - HDEL returns how many fields it removed.
  * - HSET writes (replacing) a field. HINCRBY adds to a number and returns the new value.
  * - HGETALL returns every field of a hash as an object (empty for a missing hash).
+ * - DEL removes a whole key.
  */
 export const redisStore: CommunityStore = {
   get: (key, field) => redis.hGet(key, field),
@@ -20,4 +21,7 @@ export const redisStore: CommunityStore = {
   },
   increment: (key, field, by) => redis.hIncrBy(key, field, by),
   getAll: (key) => redis.hGetAll(key),
+  deleteKey: async (key) => {
+    await redis.del(key);
+  },
 };

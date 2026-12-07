@@ -10,11 +10,24 @@ import type { CommunityResponse } from '../../shared/api';
 import type { Streak } from '../../shared/streak';
 import { useState } from 'react';
 import { FONT_FOLDER } from '../fonts';
-import { HEAT_LABELS, communityLines, streakChip } from './community';
+import {
+  HEAT_LABELS,
+  HEAT_LEGEND,
+  communityLines,
+  streakChip,
+} from './community';
 import type { HeatChoice } from './community';
-import { HOW_TO_STEPS } from './howto';
+import { HOW_TO_FOOTER, howToSteps, partsText } from './howto';
+import type { HowToPart } from './howto';
 import type { CardMode } from './session';
-import { missionChips, missionTitle, scoreRows, TOOL_NAMES } from './text';
+import {
+  SCORE_NOTE,
+  happenedLine,
+  missionChips,
+  missionTitle,
+  scoreRows,
+  TOOL_NAMES,
+} from './text';
 
 export function FontMissing() {
   return (
@@ -64,7 +77,23 @@ export function TitleBar({
   );
 }
 
-/** Three short steps. One tap anywhere closes it. */
+function Parts({ parts }: { parts: readonly HowToPart[] }) {
+  return (
+    <>
+      {parts.map((p, n) =>
+        p.hot ? (
+          <b key={n} className="hot">
+            {p.text}
+          </b>
+        ) : (
+          <span key={n}>{p.text}</span>
+        )
+      )}
+    </>
+  );
+}
+
+/** Four short steps with an icon each, and a footer line. One tap anywhere closes it. */
 export function HowToPlay({ onClose }: { onClose: () => void }) {
   return (
     <div
@@ -76,13 +105,22 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
       <div className="card">
         <div className="bar">HOW TO PLAY</div>
         <ol className="steps">
-          {HOW_TO_STEPS.map((text, i) => (
-            <li key={text}>
-              <span className="num">{i + 1}</span>
-              <span>{text}</span>
+          {howToSteps().map((step) => (
+            <li key={partsText(step.parts)}>
+              <span
+                className="how-icon"
+                style={{ backgroundImage: `var(--spr-${step.icon})` }}
+                aria-hidden
+              />
+              <span className="how-text">
+                <Parts parts={step.parts} />
+              </span>
             </li>
           ))}
         </ol>
+        <div className="how-footer">
+          <Parts parts={HOW_TO_FOOTER} />
+        </div>
         <div className="card-actions">
           <button type="button" className="btn primary">
             GOT IT
@@ -304,6 +342,11 @@ export function ResultCard({
               </div>
             ) : (
               <div className="rows">
+                {happenedLine(stats) !== null && (
+                  <div className="row note">
+                    <span>{happenedLine(stats)}</span>
+                  </div>
+                )}
                 {scoreRows(stats).map((row) => (
                   <div className="row" key={row.label}>
                     <span>{row.label}</span>
@@ -338,6 +381,7 @@ export function ResultCard({
                 )}
               </div>
             )}
+            <div className="score-note">{SCORE_NOTE}</div>
           </>
         )}
         <div className="card-actions">
@@ -447,6 +491,7 @@ export function CommunityPanel({
               </button>
             ))}
           </div>
+          <div className="heat-legend">{HEAT_LEGEND}</div>
           <div className="heat-lines">
             {communityLines(state.data).map((line, n) => (
               <div key={line} className={n === 3 ? 'row total' : 'row'}>

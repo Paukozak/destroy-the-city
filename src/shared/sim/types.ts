@@ -30,6 +30,20 @@ export type FlammableElement =
 
 export type Status = 'intact' | 'burning' | 'destroyed';
 
+/**
+ * How a destroyed cell was destroyed. `burn`: it caught fire and burned down (whoever lit it: a
+ * Spark, a burning neighbor, an explosion or the Meteor's shockwave). `meteor`: the Meteor's 3x3
+ * impact smashed it directly. `dozer`: the Bulldozer flattened it (controlled demolition).
+ */
+export type DestroyCause = 'burn' | 'meteor' | 'dozer';
+
+/**
+ * How a destroy-type mission counts a cell. `any` (the default): any destroyed cell counts, by
+ * fire, explosion, Meteor or Dozer. `burn`: only cells that BURNED DOWN count; cells flattened by
+ * the Dozer and cells smashed directly by the Meteor's impact do not.
+ */
+export type MissionMethod = 'any' | 'burn';
+
 export interface Cell {
   /** Current element. A destroyed or bulldozed cell holds `ruins`. */
   readonly element: Element;
@@ -38,6 +52,8 @@ export interface Cell {
   readonly wet: boolean;
   /** Ticks of burning left. 0 unless status is `burning`. */
   readonly burnLeft: number;
+  /** Set once the cell is destroyed: how it happened. Missing on every other cell. */
+  readonly destroyedBy?: DestroyCause;
 }
 
 export type Direction = 'N' | 'E' | 'S' | 'W';
@@ -69,25 +85,41 @@ export type Mission =
   /** Destroy at least `count` cells of `element`. */
   | {
       readonly type: 'destroyCount';
+      /** How cells count (default `any`). See MissionMethod. */
+      readonly method?: MissionMethod;
       readonly element: FlammableElement;
       readonly count: number;
     }
   /** Destroy every cell of `element` that the starting map has. */
-  | { readonly type: 'destroyAll'; readonly element: FlammableElement }
+  | {
+      readonly type: 'destroyAll';
+      /** How cells count (default `any`). See MissionMethod. */
+      readonly method?: MissionMethod;
+      readonly element: FlammableElement;
+    }
   /** Destroy every `destroy` cell while every `survive` cell keeps its original element. */
   | {
       readonly type: 'destroyAndSurvive';
+      /** How cells count (default `any`). See MissionMethod. */
+      readonly method?: MissionMethod;
       readonly destroy: FlammableElement;
       readonly survive: FlammableElement;
     }
   /** Destroy at least `percent` percent of the starting buildings (integer 1..100). */
-  | { readonly type: 'destroyPercent'; readonly percent: number }
+  | {
+      readonly type: 'destroyPercent';
+      /** How cells count (default `any`). See MissionMethod. */
+      readonly method?: MissionMethod;
+      readonly percent: number;
+    }
   /**
    * Destroy at least `count` cells of `element` while every `survive` cell keeps its original
    * element.
    */
   | {
       readonly type: 'destroyCountAndSurvive';
+      /** How cells count (default `any`). See MissionMethod. */
+      readonly method?: MissionMethod;
       readonly element: FlammableElement;
       readonly count: number;
       readonly survive: FlammableElement;
@@ -98,6 +130,8 @@ export type Mission =
    */
   | {
       readonly type: 'destroyPercentAndSurvive';
+      /** How cells count (default `any`). See MissionMethod. */
+      readonly method?: MissionMethod;
       readonly percent: number;
       readonly survive: FlammableElement;
     };
@@ -144,20 +178,22 @@ export interface MissionProgress {
   readonly passed: boolean;
   /**
    * Only for the missions with a `survive` element: how many cells that must survive no longer hold their
-   * original element (destroyed or bulldozed). 0 means all are safe so far.
+   * original element (burned down, smashed or bulldozed). 0 means all are safe so far.
    */
   readonly survivorsLost?: number;
 }
 
 export interface SimStats {
-  /** Number of cells destroyed during the run (bulldozed cells are not counted). */
+  /** Number of cells destroyed during the run, by any method (Dozer demolition included). */
   readonly cellsDestroyed: number;
+  /** Of those, how many the Bulldozer flattened (controlled demolition: no effects). */
+  readonly demolished: number;
   /** Destroyed cells by their original element. */
   readonly destroyedByElement: Readonly<
     Partial<Record<FlammableElement, number>>
   >;
   readonly buildingsDestroyed: number;
-  /** Buildings in the starting map. Bulldozed buildings still count here. */
+  /** Buildings in the starting map (the denominator of percentage missions). */
   readonly buildingsTotal: number;
   /** Sum of the Value of every destroyed cell. */
   readonly baseScore: number;

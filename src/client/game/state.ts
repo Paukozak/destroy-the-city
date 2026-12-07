@@ -2,9 +2,10 @@
 // Pure and DOM free so it can be tested. It only decides what the player is doing: every
 // rule (what a tool covers, what a run does) lives in src/shared/sim.
 
-import { FIRE_SOURCES, fitPlacement } from '../../shared/sim';
+import { FIRE_SOURCES, canLightCell, fitPlacement } from '../../shared/sim';
 import type {
   Direction,
+  Element,
   Orientation,
   Placement,
   ToolKind,
@@ -98,6 +99,27 @@ export function previewOf(s: PlanState): Placement | null {
   if (s.tool === null || s.tool === 'wind' || s.target === null) return null;
   return fitPlacement(s.tool, s.target.row, s.target.col, s.orientation);
 }
+
+/**
+ * SPARK GUARD (the rule itself lives in src/shared/sim, canLightCell): true when the aimed
+ * placement is a Spark on a cell with nothing to light, given the other tools placed so far.
+ * The board shows that preview in red and the tool is not placed.
+ */
+export function sparkBlocked(
+  s: PlanState,
+  start: readonly Element[],
+  aimed: Placement | null
+): boolean {
+  return (
+    aimed !== null &&
+    aimed.tool === 'spark' &&
+    !canLightCell(start, s.placements, aimed.row, aimed.col)
+  );
+}
+
+/** What the coach says while a blocked Spark is being aimed. */
+export const SPARK_BLOCKED_TEXT =
+  'NOTHING TO LIGHT HERE. PICK A TREE, HOUSE OR OTHER BUILDING.';
 
 /** Go needs at least one fire source placed. Fewer than 3 tools is fine (practice). */
 export function canGo(s: PlanState): boolean {

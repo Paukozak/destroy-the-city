@@ -20,6 +20,14 @@ export interface ElementRule {
   readonly building: boolean;
 }
 
+/**
+ * How far an effect reaches from the destroyed cell, in cells (a square around it: 1 is the 8
+ * cells around, 2 is a 5x5). The simulation and the interface text both read this table.
+ */
+export const BLAST_RADIUS: Readonly<
+  Record<Exclude<DestroyEffect, 'none'>, number>
+> = { ring: 1, area: 2, flood: 1 };
+
 const NOT_FLAMMABLE = {
   flammable: false,
   igniteAt: 0,

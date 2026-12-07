@@ -32,6 +32,8 @@ Cell state (PROPOSED):
 
 - element: one of the elements below, or empty ground
 - status: `intact` | `burning` | `destroyed` (a destroyed cell becomes Ruins)
+- destroyedBy (only on destroyed cells): `burn` (it caught fire and burned down), `meteor` (smashed by
+  the Meteor's 3x3 impact) or `dozer` (flattened by the Bulldozer). Missions with method `burn` read it.
 - wet: boolean. Wet cells cannot be ignited. Wetness lasts the whole day and never
   extinguishes a cell that is already burning (FIXED).
 
@@ -97,10 +99,10 @@ Tools are applied at tick 0 in this fixed order: Rain, Bulldozer, Wind, Meteor, 
 
 | Tool      | Effect                                                                                                                                                                                     |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Spark     | Ignites 1 chosen cell if it is flammable, dry and intact.                                                                                                                                  |
+| Spark     | Ignites 1 chosen cell. The cell must be flammable, dry and intact, or the plan is rejected (Spark guard, Q12).                                                                             |
 | Meteor    | Instantly destroys a 3x3 area centered on the chosen cell (clipped at the edges). Destroyed cells trigger their destroy effects, then a shockwave ignites the ring of cells at distance 2. |
 | Rain      | Makes a 3x3 area wet.                                                                                                                                                                      |
-| Bulldozer | Turns a straight line of 3 cells into Ruins without burning. Acts as a firebreak.                                                                                                          |
+| Bulldozer | Demolishes a straight line of 3 cells: they count as DESTROYED (full value) but trigger NO effects (Q10). Acts as a firebreak.                                                             |
 | Wind      | Picks one direction (N, E, S, W). Each burning cell also counts as a burning neighbor for the cell 2 tiles away in that direction. Fire can jump a 1-cell road.                            |
 
 Each day defines a fixed loadout of 3 tool uses (FIXED: 3 per day). The loadout always includes
@@ -108,10 +110,15 @@ at least one fire source (Spark or Meteor) so a solution exists.
 
 Placements (FIXED, Q4). Coordinates are (row, col), 0-based, row 0 at the top:
 
-- Spark: any cell. Ignites it directly, even a Tower or Depot, with no neighbor threshold (Q8).
+- Spark: a flammable, dry, intact cell, after Rain, Bulldozer, Wind and Meteor have been applied (so a
+  Rain, a Dozer line or a Meteor on that cell makes it invalid). Ignites it directly, even a Tower or
+  Depot, with no neighbor threshold (Q8). A Spark on bare ground, decoration, road, water, ruins, a wet
+  cell or a destroyed or already burning cell has nothing to light: the whole plan is rejected, by the
+  engine and therefore by the server (Spark guard, Q12). The client shows that preview in red and does
+  not place it. `canLightCell` in `src/shared/sim` is the one rule both use.
 - Meteor: the chosen cell is the center of the 3x3 crater. It is clipped at the board edges, like
   Rain. The crater destroys every flammable cell in it (wet or not), counted as destroyed for score and
-  missions (unlike the Bulldozer), and the destroy effects (explosions, floods) resolve in the usual
+  missions (method `burn` excepted, see section 6), and the destroy effects (explosions, floods) resolve in the usual
   order: floods first, then explosions. After that the SHOCKWAVE: the cells at distance 2 from the
   center (the ring around the 3x3, clipped) ignite if they are dry, flammable and intact. It ignores
   neighbor thresholds (a Tower or Hospital ignites at once), does not ignite wet cells, burning or
@@ -134,9 +141,12 @@ for the footprint to fit, so the player taps the cell they want to hit and never
 corner. The tapped cell is always inside the footprint. It is only a convenience for the client:
 the engine still rejects invalid placements.
 
-Bulldozer (FIXED, Q2): bulldozed cells become Ruins, give no points and trigger no effects
-(a bulldozed Tank does not explode, a bulldozed Water tower does not flood). They count as NOT
-destroyed. Bulldozing is a tactical cost, not free score.
+Bulldozer (FIXED, Q10, designer change of Dec 7 that replaces Q2): CONTROLLED DEMOLITION. The cells
+the Dozer flattens become Ruins and count as DESTROYED, with the element's full value in the score
+and for every mission whose method is `any`. The one exception is that a demolition triggers NO
+effect: a flattened Tank does not explode, a flattened Depot does not blast and a flattened Water
+tower does not flood. Road, pond, ground and ruins are left alone. Survive checks do not change: a
+bulldozed protected cell no longer holds its original element, so it does not survive.
 
 Wind (FIXED, Q9): the extra neighbor counts for every element, including the Depot ("real
 neighboring fire"). It only counts toward ignition; it does not make explosions bigger.
@@ -154,6 +164,21 @@ A mission is pass or fail. Passing keeps the streak.
 
 Mission types in the engine (FIXED, Q7):
 
+Every destroy-type mission has an optional `method` (FIXED, Q11), `any` by default:
+
+- `any`: every destroyed cell counts: burned down, destroyed by an explosion chain, smashed by the
+  Meteor or demolished by the Dozer.
+- `burn`: only cells that BURNED DOWN count. A cell burned down when it caught fire, whoever lit it (a
+  Spark, a burning neighbor, an explosion or the Meteor's shockwave ring), and the fire finished it.
+  It does NOT count if the Dozer flattened it or the Meteor's 3x3 impact smashed it directly. Those
+  cells still score their points. A Tank smashed by the Meteor still explodes, and the neighbors its
+  blast sets on fire count when they burn down.
+- The text says DESTROY for `any`. For `burn` it says BLOW UP for the elements that explode (their rule
+  has a ring or area effect: Tank, Depot) and BURN DOWN for everything else, buildings in percentage
+  missions included. The chips say, for example, TANKS BLOWN UP or BUILDINGS BURNED.
+
+Mission types in the engine:
+
 - `destroyCount`: destroy at least N cells of one element.
 - `destroyAll`: destroy every cell of one element.
 - `destroyAndSurvive`: destroy every cell of one element while every cell of another element
@@ -169,12 +194,13 @@ Mission types in the engine (FIXED, Q7):
   to a whole number of buildings.
 
 "Buildings" are House, Tower, Hospital, Tank, Depot and Water tower. A Tree is not a building
-(it still scores its Value). A bulldozed building still counts in the denominator of a
-percentage mission, and counts as NOT destroyed for every "destroy" mission.
+(it still scores its Value). Every building counts in the denominator of a percentage mission,
+whatever happens to it. A bulldozed building counts as destroyed for `any` missions and not for
+`burn` ones.
 
 Live progress (FIXED): `evaluateMission` can be called on any frame. For the missions with a protected element it
 also returns `survivorsLost`, the number of cells that had to survive and no longer hold their
-original element (destroyed or bulldozed). 0 means they are all safe so far. The client uses it to
+original element (burned down, smashed or bulldozed). 0 means they are all safe so far. The client uses it to
 show the "save" part of the mission without re-implementing the rule.
 
 The day validator rejects a mission that cannot be played: for example `destroyAll` Tank on a map
@@ -184,7 +210,10 @@ reaches runtime. If bad data slips through anyway, the engine reports the missio
 ## 7. Score (PROPOSED)
 
 Score = sum of the Value of every destroyed cell (table in section 4, Trees included) + 50 if the
-mission passes. Bulldozed cells are not destroyed and give nothing (FIXED, Q2).
+mission passes. Demolished cells (Dozer) score like any destroyed cell (FIXED, Q10); the method of a
+mission only decides what counts for the mission, never the points. The result card says what
+happened when it matters, for example "NO FIRE STARTED. 2 CELLS DEMOLISHED." (`stats.demolished`,
+and `stats.ticks` is 0 when no fire started).
 Ties are fine. The server computes the score by re-running the shared simulation.
 
 ## 8. Daily content (FIXED)
@@ -223,7 +252,7 @@ Decided by the designer while building the engine in `src/shared/sim/`. Each one
 | #   | Decision                                                                                                                                                                                                                                                                                                            |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Q1  | Explosions (Tank ring, Depot 5x5) only ignite dry, intact, flammable cells. They ignore the neighbor threshold. They never ignite a Depot, not even the 5x5 of another Depot.                                                                                                                                       |
-| Q2  | Bulldozed cells become Ruins, give no points, trigger no effects, count as NOT destroyed. They still count in the denominator of percentage missions.                                                                                                                                                               |
+| Q2  | REPLACED by Q10. (It said bulldozed cells give no points and count as NOT destroyed.)                                                                                                                                                                                                                               |
 | Q3  | Road, Pond, Ruins and empty ground are immune to Meteor and Bulldozer.                                                                                                                                                                                                                                              |
 | Q4  | Placement geometry as in section 5. Invalid placements invalidate the whole submission.                                                                                                                                                                                                                             |
 | Q5  | A cell ignited in tick t burns from the end of t. It counts as a burning neighbor in the ignition check of each of its next N ticks (N = burn ticks), and is destroyed at the end of the N-th. So a Tree lit in tick t can light neighbors in tick t+1 and is destroyed in t+1. No effect is pending between ticks. |
@@ -231,6 +260,9 @@ Decided by the designer while building the engine in `src/shared/sim/`. Each one
 | Q7  | Mission types and the "building" definition as in section 6. "Survives" = still holds its original element. Impossible missions are rejected by the day validator.                                                                                                                                                  |
 | Q8  | Spark ignites any flammable, dry, intact cell directly, with no neighbor threshold.                                                                                                                                                                                                                                 |
 | Q9  | Wind counts as neighboring fire for every element, including the Depot.                                                                                                                                                                                                                                             |
+| Q10 | Bulldozer = controlled demolition: flattened cells count as destroyed with full value for score and for `any` missions, trigger NO effects (no explosion, no flood), and do not survive a survive check.                                                                                                            |
+| Q11 | Missions have a method: `any` (default) or `burn` (only cells that burned down count; not Dozer cells, not cells smashed by the Meteor impact). Text: DESTROY / BLOW UP / BURN DOWN.                                                                                                                                |
+| Q12 | Spark guard: a Spark must target a flammable, dry, intact cell after the other tools (Rain, Dozer, Wind, Meteor) are applied. Otherwise the plan is invalid, in the engine and so on the server.                                                                                                                    |
 
 Map format of a day (`Day.map`): 12 strings of 12 characters.
 `.` ground, `t` tree, `h` house, `T` tower, `H` hospital, `k` tank, `D` depot, `w` water tower,

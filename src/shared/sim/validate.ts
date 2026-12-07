@@ -34,6 +34,12 @@ function validateMission(
   const raw: unknown = mission;
   if (typeof raw !== 'object' || raw === null)
     return ['mission must be an object'];
+  const method: unknown = (raw as { method?: unknown }).method;
+  if (method !== undefined && method !== 'any' && method !== 'burn') {
+    errors.push(
+      `mission: method must be "any" or "burn", got "${String(method)}"`
+    );
+  }
   switch (mission.type) {
     case 'destroyCount': {
       if (!isFlammableName(mission.element)) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_DAY } from '../../shared/days';
+import { parseMap } from '../../shared/sim';
 import {
   DEV_LOADOUT,
   buildSubmission,
@@ -8,7 +9,9 @@ import {
   planReducer,
   previewOf,
   registerTap,
+  SPARK_BLOCKED_TEXT,
   slotsOf,
+  sparkBlocked,
 } from './state';
 import type { PlanAction, PlanState } from './state';
 
@@ -335,5 +338,63 @@ describe('hidden dev mode', () => {
     expect(buildSubmission(normal)).toEqual([
       { tool: 'spark', row: 1, col: 1 },
     ]);
+  });
+});
+
+describe('Spark guard', () => {
+  const start = parseMap(DEMO_DAY.map);
+  if (!('elements' in start)) throw new Error('bad map');
+  const spark = (row: number, col: number) =>
+    ({ tool: 'spark', row, col }) as const;
+  const aimAt = (row: number, col: number, from?: PlanState) =>
+    play(
+      [
+        { type: 'selectTool', tool: 'spark' },
+        { type: 'aim', row, col },
+      ],
+      from
+    );
+
+  it('blocks a Spark aimed at ground, road or water, and allows a building', () => {
+    for (const ch of '.=~') {
+      const cell = DEMO_DAY.map.flatMap((row, r) =>
+        [...row].flatMap((c, col) => (c === ch ? [[r, col] as const] : []))
+      )[0];
+      if (cell === undefined) continue;
+      const s = aimAt(cell[0], cell[1]);
+      expect(sparkBlocked(s, start.elements, previewOf(s))).toBe(true);
+    }
+    const tank = DEMO_DAY.map.flatMap((row, r) =>
+      [...row].flatMap((ch, c) => (ch === 'k' ? [[r, c] as const] : []))
+    )[0];
+    if (tank === undefined) throw new Error('no tank');
+    const onTank = aimAt(tank[0], tank[1]);
+    expect(sparkBlocked(onTank, start.elements, previewOf(onTank))).toBe(false);
+  });
+
+  it('counts the other tools placed: a Rain over the target blocks it', () => {
+    const tank = DEMO_DAY.map.flatMap((row, r) =>
+      [...row].flatMap((ch, c) => (ch === 'k' ? [[r, c] as const] : []))
+    )[0];
+    if (tank === undefined) throw new Error('no tank');
+    const dozed = play([
+      { type: 'selectTool', tool: 'bulldozer' },
+      { type: 'place', row: tank[0], col: tank[1] },
+    ]);
+    const s = aimAt(tank[0], tank[1], dozed);
+    expect(sparkBlocked(s, start.elements, previewOf(s))).toBe(true);
+  });
+
+  it('only concerns the Spark, and has a clear message', () => {
+    const s = play([
+      { type: 'selectTool', tool: 'bulldozer' },
+      { type: 'aim', row: 0, col: 0 },
+    ]);
+    expect(sparkBlocked(s, start.elements, previewOf(s))).toBe(false);
+    expect(sparkBlocked(s, start.elements, null)).toBe(false);
+    expect(spark(0, 0).tool).toBe('spark');
+    expect(SPARK_BLOCKED_TEXT).toBe(
+      'NOTHING TO LIGHT HERE. PICK A TREE, HOUSE OR OTHER BUILDING.'
+    );
   });
 });

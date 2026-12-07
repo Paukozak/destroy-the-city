@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DAYS, DAY_IDS } from '../../shared/days';
 import { parseMap } from '../../shared/sim';
-import {
-  ANIMATED_PROPS,
-  DECOR_SPRITES,
-  PROP_NAMES,
-  PROP_SPRITES,
-  ROOF_SPRITES,
-} from './decor';
-import { LOT_NAMES, describeLot, layoutKey, planLots } from './lots';
+import { DECOR_SPRITES, LOT_TILES, ROOF_SPRITES } from './decor';
+import { GROUND_TEXT, describeLot, layoutKey, planLots } from './lots';
 import type { LotKind } from './lots';
 import { SPRITES } from './sprites';
 
@@ -40,7 +34,7 @@ describe('lots', () => {
     }
   });
 
-  it('are coherent: touching empty cells share a kind, except for the traffic light spot', () => {
+  it('are coherent: touching empty cells share a kind', () => {
     for (const id of DAY_IDS) {
       const layout = layoutOf(id);
       const lots = planLots(layout);
@@ -57,16 +51,12 @@ describe('lots', () => {
     }
   });
 
-  it('use only tiles and props that exist as sprites', () => {
+  it('use only tiles that exist as sprites, and nothing else: a lot is a flat floor', () => {
     for (const id of DAY_IDS) {
       for (const lot of planLots(layoutOf(id))) {
         if (!lot) continue;
         expect(SPRITES[lot.tile], lot.tile).toBeDefined();
-        if (lot.prop === null) continue;
-        const name = ANIMATED_PROPS.includes(lot.prop)
-          ? `${lot.prop}0`
-          : lot.prop;
-        expect(SPRITES[name], name).toBeDefined();
+        expect(Object.keys(lot).sort()).toEqual(['kind', 'tile']);
       }
     }
   });
@@ -79,43 +69,23 @@ describe('lots', () => {
     }
   });
 
-  it('keep props small: at most 70% of the lot cells have one', () => {
+  it('vary the floor with cracks, stains and patches, but mostly keep the base tile', () => {
     for (const id of DAY_IDS) {
       const lots = planLots(layoutOf(id)).filter((l) => l !== null);
-      const withProp = lots.filter((l) => l.prop !== null).length;
-      expect(withProp / lots.length, id).toBeLessThanOrEqual(0.7);
-    }
-  });
-
-  it('put at most 4 traffic lights, each beside a junction', () => {
-    for (const id of DAY_IDS) {
-      const layout = layoutOf(id);
-      const lots = planLots(layout);
-      const lights = lots.flatMap((l, i) =>
-        l?.prop === 'propLight' ? [{ l, i }] : []
-      );
-      expect(lights.length, id).toBeLessThanOrEqual(4);
-      for (const { l, i } of lights) {
-        expect(l.corner).toBeDefined();
-        const r = Math.floor(i / SIZE);
-        const c = i % SIZE;
-        const road = (rr: number, cc: number) =>
-          layout.charAt(rr * SIZE + cc) === '=';
-        const diagonal = [
-          [-1, -1],
-          [-1, 1],
-          [1, -1],
-          [1, 1],
-        ].some(([dr, dc]) => road(r + (dr ?? 0), c + (dc ?? 0)));
-        expect(diagonal).toBe(true);
+      const tiles = new Set(lots.map((l) => l.tile));
+      expect(tiles.size, id).toBeGreaterThanOrEqual(4);
+      // No single tile is more than 70% of the floor: no long uniform runs.
+      const counts = new Map<string, number>();
+      for (const l of lots) counts.set(l.tile, (counts.get(l.tile) ?? 0) + 1);
+      for (const [tile, n] of counts) {
+        expect(n / lots.length, `${id} ${tile}`).toBeLessThanOrEqual(0.7);
       }
     }
   });
 
-  it('say a lot cannot burn', () => {
-    for (const kind of Object.keys(LOT_NAMES) as LotKind[]) {
-      expect(describeLot(kind)).toBe(`${LOT_NAMES[kind]}. It cannot burn.`);
-    }
+  it('say a lot is decoration that cannot burn', () => {
+    expect(GROUND_TEXT).toBe('GROUND: DECORATION. IT CANNOT BURN.');
+    expect(describeLot()).toBe(GROUND_TEXT);
   });
 
   it('layoutKey ignores what is built on a cell, so burning never changes the lots', () => {
@@ -141,20 +111,6 @@ describe('decoration art', () => {
     }
   });
 
-  it('keeps props small: a handful of pixels, never a second building', () => {
-    for (const [name, rows] of Object.entries(PROP_SPRITES)) {
-      const pixels = rows.join('').replaceAll('.', '').length;
-      expect(pixels, name).toBeLessThanOrEqual(120);
-    }
-  });
-
-  it('draws every animated prop with consecutive frames', () => {
-    for (const name of ANIMATED_PROPS) {
-      expect(SPRITES[`${name}0`]).toBeDefined();
-      expect(SPRITES[`${name}1`]).toBeDefined();
-    }
-  });
-
   it('draws no cross: no rooftop detail or smoke has a plus-shaped spot (arms with empty corners)', () => {
     for (const [name, rows] of Object.entries(ROOF_SPRITES)) {
       const on = (x: number, y: number) => (rows[y]?.charAt(x) ?? '.') !== '.';
@@ -176,27 +132,35 @@ describe('decoration art', () => {
     }
   });
 
-  it('only keeps props that can be told apart: every prop has a plain name', () => {
-    const names = new Set(
-      Object.keys(PROP_SPRITES).map((n) => n.replace(/[0-9]$/, ''))
-    );
-    for (const name of names) expect(PROP_NAMES[name], name).toBeDefined();
-    expect(names.has('propCones')).toBe(false);
-    expect(names.has('propCrates')).toBe(false);
+  it('has no standing props: no bench, stall, flag, fountain, parked car, light, rooftop gadget', () => {
+    const banned =
+      /bench|planter|bus|dumpster|bike|stall|fountain|flag|light|parked|dish|box|awning/i;
+    for (const name of Object.keys(SPRITES)) {
+      if (!name.startsWith('prop') && !name.startsWith('roof')) continue;
+      expect(name === 'roofChimney', name).toBe(true);
+    }
+    for (const name of Object.keys(DECOR_SPRITES)) {
+      if (name === 'roofChimney' || name === 'puffHouse') continue;
+      expect(name in LOT_TILES, name).toBe(true);
+      expect(banned.test(name), name).toBe(false);
+    }
+  });
+
+  it('floor tiles are full tiles, with only a few marks (cracks, stains, patches)', () => {
+    for (const [name, rows] of Object.entries(LOT_TILES)) {
+      expect(rows.join('').includes('.'), name).toBe(false);
+    }
+  });
+
+  it('keeps the chimney the only rooftop detail', () => {
+    expect(Object.keys(ROOF_SPRITES).sort()).toEqual([
+      'puffHouse',
+      'roofChimney',
+    ]);
   });
 });
 
 describe('tap text', () => {
-  it('names what it is, without the word decoration', () => {
-    expect(describeLot('plaza', 'propBikes')).toBe(
-      'BIKE RACK. It cannot burn.'
-    );
-    expect(describeLot('plaza', 'propParked2')).toBe(
-      'PARKED CARS. It cannot burn.'
-    );
-    expect(describeLot('park')).toBe('PARK. It cannot burn.');
-  });
-
   it('has no fenced lot kinds and no fence pieces', () => {
     for (const name of Object.keys(SPRITES)) {
       expect(/^(fence|court|gravel)/.test(name), name).toBe(false);

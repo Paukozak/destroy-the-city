@@ -1,10 +1,11 @@
-export { setupBoard, simulate, simulateStats } from './simulate';
+export { canLightCell, setupBoard, simulate, simulateStats } from './simulate';
 export { validateDay, validatePlacements } from './validate';
 export { evaluateMission } from './mission';
 export { parseMap } from './grid';
 export { footprint, fitPlacement, shockwaveCells } from './footprint';
 export type { CellTool, Footprint } from './footprint';
 export {
+  BLAST_RADIUS,
   DIRECTIONS,
   ELEMENT_RULES,
   ELEMENTS,

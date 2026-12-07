@@ -8,7 +8,7 @@ import type { Streak } from '../../shared/streak';
 /** The heatmap toggle: every tool added together, or one tool. */
 export type HeatChoice = 'all' | HeatTool;
 
-/** Darkest step of the heatmap. Steps 1..HEAT_STEPS are drawn in teal, 0 is nothing. */
+/** Darkest step of the heatmap. Steps 1..HEAT_STEPS are drawn in pink, 0 is nothing. */
 export const HEAT_STEPS = 4;
 
 /** The counts to show for a choice: the sum of every tool, or one tool's own. */
@@ -49,6 +49,20 @@ export const HEAT_LABELS: Readonly<Record<HeatChoice, string>> = {
   rain: 'RAIN',
   bulldozer: 'DOZER',
 };
+
+/** The one-line legend under the toggle. */
+export const HEAT_LEGEND = 'PINK = WHERE PLAYERS PUT TOOLS';
+
+/** What tapping a heat cell says: how many players' tools covered it, for the shown choice. */
+export function heatCellLine(choice: HeatChoice, count: number): string {
+  if (choice === 'all') {
+    if (count <= 0) return 'NO TOOLS PLACED HERE';
+    return `${count} ${count === 1 ? 'TOOL' : 'TOOLS'} PLACED HERE`;
+  }
+  const name = HEAT_LABELS[choice];
+  if (count <= 0) return `NOBODY USED ${name} HERE`;
+  return `${count} ${count === 1 ? 'PLAYER' : 'PLAYERS'} USED ${name} HERE`;
+}
 
 /** Whole percent of players who passed (0 when nobody has played). */
 export function passRate(community: CommunityResponse): number {

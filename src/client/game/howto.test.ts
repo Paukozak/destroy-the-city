@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ELEMENT_RULES, LOADOUT_SIZE } from '../../shared/sim';
 import {
-  HOW_TO_STEPS,
+  HOW_TO_FOOTER,
+  hardToLight,
+  howToSteps,
+  partsText,
   hasSeenHowTo,
   markHowToSeen,
   resetHowToForTests,
@@ -46,15 +50,42 @@ describe('how to play', () => {
     expect(hasSeenHowTo(null)).toBe(true);
   });
 
-  it('has the 3 short steps', () => {
-    expect(HOW_TO_STEPS).toHaveLength(3);
-    expect(HOW_TO_STEPS[0]).toBe(
-      'FIRE SPREADS TO NEIGHBORS. TREES AND HOUSES BURN.'
+  it('has the 4 short steps and the footer', () => {
+    const steps = howToSteps();
+    expect(steps).toHaveLength(4);
+    expect(steps.map((s) => partsText(s.parts))).toEqual([
+      'YOUR GOAL IS THE DAILY MISSION AT THE TOP. DESTROY WHAT IT SAYS, SAVE WHAT IT SAYS.',
+      'FIRE JUMPS TO TOUCHING BUILDINGS. TOWERS AND HOSPITALS NEED 2 BURNING NEIGHBORS AT ONCE.',
+      'TANKS EXPLODE AFTER BURNING AND LIGHT THE CELLS AROUND THEM.',
+      'PICK A TOOL, THEN TOUCH THE MAP TO PLACE IT. USE UP TO 3, THEN PRESS GO.',
+    ]);
+    expect(partsText(HOW_TO_FOOTER)).toBe(
+      'ONE SCORED TRY PER DAY. AFTER THAT, PRACTICE AS MUCH AS YOU WANT.'
     );
-    // One tap places: the last step says so, and never mentions a confirm tap.
-    expect(HOW_TO_STEPS[2]).toContain('LET GO TO PLACE IT');
-    expect(HOW_TO_STEPS.join(' ')).not.toMatch(/AGAIN|CONFIRM/);
-    for (const step of HOW_TO_STEPS)
-      expect(step.length).toBeLessThanOrEqual(72);
+    expect(HOW_TO_FOOTER.every((p) => p.hot)).toBe(true);
+  });
+
+  it('gives every step an icon and at least one highlighted key word', () => {
+    expect(howToSteps().map((s) => s.icon)).toEqual([
+      'howTarget0',
+      'flame0',
+      'howBlast0',
+      'bulldozer0',
+    ]);
+    for (const step of howToSteps()) {
+      expect(step.parts.some((p) => p.hot)).toBe(true);
+    }
+  });
+
+  it('states the neighbor count from the rules, and never a confirm tap', () => {
+    const hard = hardToLight();
+    expect(hard?.needs).toBe(ELEMENT_RULES.tower.igniteAt);
+    expect(hard?.needs).toBe(ELEMENT_RULES.hospital.igniteAt);
+    const text = howToSteps()
+      .map((s) => partsText(s.parts))
+      .join(' ');
+    expect(text).toContain(`${hard?.needs} BURNING NEIGHBORS AT ONCE`);
+    expect(text).toContain(`UP TO ${LOADOUT_SIZE}`);
+    expect(text).not.toMatch(/AGAIN|CONFIRM|TICK|TURN/);
   });
 });

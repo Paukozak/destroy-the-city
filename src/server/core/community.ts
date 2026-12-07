@@ -4,7 +4,8 @@
 // REDIS KEYS (see also core/attempts.ts):
 //
 //   dtc:heat:<dayId>     hash   field = "<tool>:<cell>" (cell = row * 12 + col)
-//                               value = how many players put that tool on that cell
+//                               value = how many players' tool covered that cell (its whole
+//                               footprint counts, not only the tapped cell)
 //   dtc:stats:<dayId>    hash   fields "players" and "passed"
 //   dtc:scores:<dayId>   hash   field = a score, value = how many players got exactly it
 //   dtc:streaks          hash   field = user id, value = JSON of a Streak
@@ -20,7 +21,7 @@
 // are not one transaction: if the server dies between them a counter can miss a player, but
 // no player is ever counted twice.
 
-import { GRID_SIZE } from '../../shared/sim';
+import { GRID_SIZE, footprint } from '../../shared/sim';
 import { HEAT_TOOLS } from '../../shared/api';
 import type {
   CommunityResponse,
@@ -35,7 +36,7 @@ import {
 } from '../../shared/streak';
 import type { Streak } from '../../shared/streak';
 import type { Day, Placement } from '../../shared/sim';
-import { readResult, submitAttempt } from './attempts';
+import { readResult, resultsKey, submitAttempt } from './attempts';
 import type { HashStore, SubmitOutcome } from './attempts';
 
 /** What the community code needs from Redis, on top of the result store. */
@@ -46,6 +47,8 @@ export interface CommunityStore extends HashStore {
   increment(key: string, field: string, by: number): Promise<number>;
   /** Every field of a hash (HGETALL). Empty if the hash does not exist. */
   getAll(key: string): Promise<Record<string, string>>;
+  /** Deletes a whole hash (DEL). */
+  deleteKey(key: string): Promise<void>;
 }
 
 export const heatKey = (dayId: string): string => `dtc:heat:${dayId}`;
@@ -59,10 +62,14 @@ function isHeatTool(tool: string): tool is HeatTool {
   return (HEAT_TOOLS as readonly string[]).includes(tool);
 }
 
-/** The heat field a placement counts into, or null for a tool with no cell (Wind). */
-export function heatField(p: Placement): string | null {
-  if (!isHeatTool(p.tool) || !('row' in p)) return null;
-  return `${p.tool}:${p.row * GRID_SIZE + p.col}`;
+/**
+ * The heat fields a placement counts into: ONE PER CELL OF ITS FOOTPRINT (the 3 cells of a
+ * Bulldozer, the 3x3 of Rain and Meteor, clipped at the edges), from the same footprint() the
+ * engine uses. Empty for Wind, which has no cell.
+ */
+export function heatFields(p: Placement): string[] {
+  if (!isHeatTool(p.tool)) return [];
+  return footprint(p).cells.map((cell) => `${p.tool}:${cell}`);
 }
 
 // ---- Streak ----
@@ -99,8 +106,9 @@ export async function recordFirstAttempt(
 ): Promise<Streak> {
   const dayId = result.dayId;
   for (const placement of result.placements) {
-    const field = heatField(placement);
-    if (field !== null) await store.increment(heatKey(dayId), field, 1);
+    for (const field of heatFields(placement)) {
+      await store.increment(heatKey(dayId), field, 1);
+    }
   }
   await store.increment(statsKey(dayId), 'players', 1);
   if (result.stats.mission.passed) {
@@ -140,6 +148,27 @@ export async function submitAndRecord(
     return { ...outcome, streak };
   }
   return { ...outcome, streak: await currentStreak(store, userId, now) };
+}
+
+// ---- Reset (testing) ----
+
+/**
+ * DESTRUCTIVE testing aid: deletes the heat, stats, score table and EVERY user's result for one
+ * day, so the demo can start clean. It does not touch other days, the post-to-day records or
+ * the streaks (a streak spans days and keeps its own last-played date).
+ */
+export async function resetCommunityDay(
+  store: CommunityStore,
+  dayId: string
+): Promise<void> {
+  for (const key of [
+    heatKey(dayId),
+    statsKey(dayId),
+    scoresKey(dayId),
+    resultsKey(dayId),
+  ]) {
+    await store.deleteKey(key);
+  }
 }
 
 // ---- Reading ----

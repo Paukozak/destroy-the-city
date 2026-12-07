@@ -15,6 +15,7 @@ import { DAY_IDS, getDay } from '../shared/days';
 import type { CatalogDay } from '../shared/days';
 import {
   evaluateMission,
+  fitPlacement,
   footprint,
   parseMap,
   shockwaveCells,
@@ -51,6 +52,7 @@ import type { CommunityState, ResultView } from './game/Panels';
 import {
   copyText,
   heatChoices,
+  heatCellLine,
   heatCounts,
   heatLevels,
   shareText,
@@ -69,11 +71,13 @@ import {
   createPlanState,
   planReducer,
   previewOf,
+  SPARK_BLOCKED_TEXT,
+  sparkBlocked,
   registerTap,
   slotsOf,
 } from './game/state';
 import type { TapCounter } from './game/state';
-import { coachLine, dayLabel, describeCell } from './game/text';
+import { coachLine, dayLabel, inspectCoach, missionTip } from './game/text';
 import type { Coach } from './game/text';
 import type { CSSProperties } from 'react';
 
@@ -210,6 +214,7 @@ const Game = ({
   }, [phase, run, frameIdx, fast]);
 
   const preview = previewOf(plan);
+  const previewBad = sparkBlocked(plan, START_ELEMENTS, preview);
   const previewCells = useMemo(
     () => new Set(preview ? footprint(preview).cells : []),
     [preview]
@@ -360,30 +365,37 @@ const Game = ({
   };
 
   const info = (): Coach => {
+    if (view === 'community' && phase === 'result') {
+      // On the heatmap a tap shows how many players used the shown tool on that cell.
+      return {
+        title:
+          inspected !== null && heatNumbers !== null
+            ? heatCellLine(heatChoice, heatNumbers[inspected] ?? 0)
+            : 'TAP A CELL TO SEE THE COUNT.',
+      };
+    }
     if (!planning) {
       if (inspected !== null && cells[inspected]) {
-        return {
-          title: describeCell(cells[inspected], lots[inspected] ?? null),
-        };
+        return inspectCoach(cells[inspected], lots[inspected] ?? null);
       }
       return {
         title:
           phase === 'run' && run
-            ? `TICK ${frameIdx} OF ${run.frames.length - 1}`
+            ? `PLAYING ${frameIdx}/${run.frames.length - 1}`
             : 'TAP A CELL TO INSPECT IT.',
       };
     }
     if (plan.tool === null && inspected !== null && cells[inspected]) {
-      return {
-        title: describeCell(cells[inspected], lots[inspected] ?? null),
-      };
+      return inspectCoach(cells[inspected], lots[inspected] ?? null);
     }
+    if (previewBad) return { title: SPARK_BLOCKED_TEXT };
     return coachLine({
       tool: plan.tool,
       previewing: preview !== null,
       placedCount: plan.placements.length,
       canGo: canGo(plan),
       hint: DAY.hint,
+      tip: missionTip(DAY.mission),
     });
   };
   // The community view asks the server once it is opened (the server refuses until this user
@@ -420,10 +432,11 @@ const Game = ({
   };
   const inCommunity =
     view === 'community' && phase === 'result' && result !== null;
-  const heat =
+  const heatNumbers =
     inCommunity && community.status === 'ready'
-      ? heatLevels(heatCounts(community.data, heatChoice))
+      ? heatCounts(community.data, heatChoice)
       : null;
+  const heat = heatNumbers === null ? null : heatLevels(heatNumbers);
   const coach = info();
   const mode = cardMode(plan.dev, save);
   // The scored card already says what it is: the banner only speaks while planning or practicing.
@@ -473,6 +486,7 @@ const Game = ({
               tick={frameIdx}
               preview={previewCells}
               previewRing={previewRing}
+              previewBad={previewBad}
               aiming={aiming}
               onAim={(cell) =>
                 dispatch(
@@ -483,6 +497,15 @@ const Game = ({
               }
               onPlace={(row, col) => {
                 setInspected(null);
+                // A Spark with nothing to light is never placed: the tool stays picked.
+                const aimed =
+                  plan.tool === null || plan.tool === 'wind'
+                    ? null
+                    : fitPlacement(plan.tool, row, col, plan.orientation);
+                if (sparkBlocked(plan, START_ELEMENTS, aimed)) {
+                  dispatch({ type: 'aimOff' });
+                  return;
+                }
                 dispatch({ type: 'place', row, col });
               }}
               placed={planning ? placedCells : new Set()}
@@ -528,7 +551,22 @@ const Game = ({
               label={dayLabel(DAY.id, DAY.title)}
             />
             <div className="info">
-              <div className="coach">{coach.title}</div>
+              <div className="coach">
+                {coach.flames !== undefined && coach.flames > 0 && (
+                  <span
+                    className="light-flames"
+                    role="img"
+                    aria-label={
+                      coach.flames === 1 ? 'Easy to light' : 'Hard to light'
+                    }
+                  >
+                    {Array.from({ length: coach.flames }, (_, n) => (
+                      <span key={n} className="mini-flame" />
+                    ))}
+                  </span>
+                )}
+                {coach.title}
+              </div>
               {coach.detail !== undefined && (
                 <div className="detail">{coach.detail}</div>
               )}

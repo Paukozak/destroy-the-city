@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ELEMENT_RULES } from './elements';
-import { at, run, spark } from './testkit';
+import { at, errorsOf, run, spark } from './testkit';
 
 // One describe per element. Rules come from docs/GAME_DESIGN.md section 4.
 
@@ -230,10 +230,8 @@ describe('road', () => {
     expect(r.cell(0, 2).status).toBe('intact');
   });
 
-  it('cannot be set on fire with a spark', () => {
-    const r = run(['='], [spark(0, 0)]);
-    expect(r.frames).toHaveLength(1);
-    expect(r.cell(0, 0).status).toBe('intact');
+  it('cannot be set on fire with a spark: the Spark guard rejects the plan', () => {
+    expect(errorsOf(['='], [spark(0, 0)])[0]).toContain('nothing to light');
   });
 });
 

@@ -32,8 +32,16 @@ describe('mission: destroyCount', () => {
     });
   });
 
-  it('bulldozed buildings do not count as destroyed', () => {
+  it('bulldozed buildings count as destroyed (method any)', () => {
     const p = progress(['hhh'], [bulldozer(0, 0, 'h')], mission);
+    expect(p).toMatchObject({ current: 3, passed: true });
+  });
+
+  it('but not for a burn mission', () => {
+    const p = progress(['hhh'], [bulldozer(0, 0, 'h')], {
+      ...mission,
+      method: 'burn',
+    });
     expect(p).toMatchObject({ current: 0, passed: false });
   });
 });
@@ -51,8 +59,16 @@ describe('mission: destroyAll', () => {
     expect(p).toMatchObject({ current: 1, target: 2, passed: false });
   });
 
-  it('a bulldozed tank is not destroyed, so the mission fails', () => {
+  it('a bulldozed tank is destroyed (method any), without exploding', () => {
     const p = progress(['kk'], [bulldozer(0, 1, 'h'), spark(0, 0)], mission);
+    expect(p).toMatchObject({ current: 2, target: 2, passed: true });
+  });
+
+  it('a bulldozed tank does not count for a burn mission', () => {
+    const p = progress(['kk'], [bulldozer(0, 1, 'h'), spark(0, 0)], {
+      ...mission,
+      method: 'burn',
+    });
     expect(p).toMatchObject({ current: 1, target: 2, passed: false });
   });
 
@@ -140,19 +156,28 @@ describe('mission: destroyPercent', () => {
     expect(noHouse.stats.mission).toMatchObject({ current: 0, passed: false });
   });
 
-  it('a bulldozed building still counts in the denominator and is not destroyed', () => {
-    const mission: Mission = { type: 'destroyPercent', percent: 75 };
-    // 4 houses. The bulldozer takes cols 2 and 3, the fire burns cols 0 and 1: 2 of 4.
-    const p = progress(['hhhh'], [bulldozer(0, 2, 'h'), spark(0, 0)], mission);
-    expect(p).toEqual({
+  it('a bulldozed building counts as destroyed (any) but not for a burn mission', () => {
+    // 4 houses. The bulldozer takes cols 2 and 3, the fire burns cols 0 and 1.
+    const any = progress(['hhhh'], [bulldozer(0, 2, 'h'), spark(0, 0)], {
       type: 'destroyPercent',
-      current: 2,
-      target: 3,
-      passed: false,
+      percent: 75,
     });
+    expect(any).toEqual({
+      type: 'destroyPercent',
+      current: 4,
+      target: 3,
+      passed: true,
+    });
+    const burn = progress(['hhhh'], [bulldozer(0, 2, 'h'), spark(0, 0)], {
+      type: 'destroyPercent',
+      percent: 75,
+      method: 'burn',
+    });
+    expect(burn).toMatchObject({ current: 2, target: 3, passed: false });
     const half = progress(['hhhh'], [bulldozer(0, 2, 'h'), spark(0, 0)], {
       type: 'destroyPercent',
       percent: 50,
+      method: 'burn',
     });
     expect(half).toMatchObject({ current: 2, target: 2, passed: true });
   });
@@ -187,12 +212,14 @@ describe('score', () => {
     expect(r.stats.score).toBe(61);
   });
 
-  it('bulldozing is a cost: it gives no score', () => {
+  it('demolition scores the full value of what the Dozer flattens', () => {
+    // Three trees, 1 point each. The mission (every tank) is not met.
     const r = run(RING, [bulldozer(0, 0, 'h')], {
       type: 'destroyAll',
       element: 'tank',
     });
-    expect(r.stats.score).toBe(0);
+    expect(r.stats.score).toBe(3);
+    expect(r.stats.demolished).toBe(3);
   });
 
   it.each([

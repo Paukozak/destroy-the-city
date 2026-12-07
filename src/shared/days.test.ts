@@ -29,8 +29,8 @@ const wind = (dir: 'N' | 'E' | 'S' | 'W'): Placement => ({ tool: 'wind', dir });
 
 function passes(placements: Placement[]): boolean {
   const r = simulate(DEMO_DAY, placements);
-  if (!r.ok) throw new Error(r.errors.join('; '));
-  return r.stats.mission.passed;
+  // A plan the rules reject (for example a Spark with nothing to light) does not win.
+  return r.ok && r.stats.mission.passed;
 }
 
 /** All Bulldozer placements that fit on the board. */

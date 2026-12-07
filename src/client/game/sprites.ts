@@ -180,6 +180,33 @@ const METEOR = pad(
   ])
 );
 
+// HOW TO PLAY icons (16x16 with a 1 px dark outline): a target and an explosion.
+// Drawn from a distance rule so they stay symmetric.
+function disc(pick: (dx: number, dy: number) => string): string[] {
+  const rows: string[] = [];
+  for (let y = 0; y < 14; y++) {
+    let row = '';
+    for (let x = 0; x < 14; x++) row += pick(x - 6.5, y - 6.5);
+    rows.push(row);
+  }
+  return outlined(pad(rows));
+}
+const TARGET = disc((dx, dy) => {
+  const d = Math.hypot(dx, dy);
+  if (d < 1.9) return 'e';
+  if (d < 3.0) return 'g';
+  if (d < 4.4) return 'e';
+  if (d < 6.6) return 'g';
+  return '.';
+});
+const BLAST = disc((dx, dy) => {
+  const d = Math.hypot(dx, dy);
+  const spike = 4.6 + 2.2 * Math.abs(Math.cos(4 * Math.atan2(dy, dx)));
+  if (d > spike) return '.';
+  if (d < 1.8) return 'g';
+  return d < spike * 0.62 ? 'o' : 'e';
+});
+
 const RAIN = pad(
   recolor([
     '..............',
@@ -289,6 +316,8 @@ export const SPRITES: Readonly<Record<string, string[]>> = {
   ripple1: ring(8, 's'),
   ripple2: ring(12, 't'),
   meteor0: METEOR,
+  howTarget0: TARGET,
+  howBlast0: BLAST,
   rain0: RAIN,
   bulldozer0: BULLDOZER,
   wind0: WIND,

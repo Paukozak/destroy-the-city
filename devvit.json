@@ -34,6 +34,13 @@
         "endpoint": "/internal/menu/reset-score"
       },
       {
+        "label": "DELETE ALL community data + results (testing)",
+        "description": "DESTRUCTIVE: wipes heatmap, stats and every player's result for the demo day",
+        "location": ["post", "subreddit"],
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/reset-community"
+      },
+      {
         "label": "Example form",
         "description": "Show a simple form",
         "location": "subreddit",

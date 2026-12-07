@@ -11,6 +11,7 @@ import {
   spark,
   wind,
   withCell,
+  errorsOf,
 } from './testkit';
 import type { Direction } from './types';
 
@@ -26,19 +27,15 @@ describe('spark', () => {
     expect(r.cell(0, 0, 0)).toMatchObject({ status: 'burning', burnLeft: 3 });
   });
 
-  it('does nothing on a wet cell', () => {
-    const r = run(['t'], [rain(0, 0), spark(0, 0)]);
-    expect(r.frames).toHaveLength(1);
-    expect(r.cell(0, 0)).toMatchObject({ status: 'intact', wet: true });
+  it('is rejected on a wet cell (Spark guard)', () => {
+    expect(errorsOf(['t'], [rain(0, 0), spark(0, 0)])[0]).toContain(
+      'nothing to light'
+    );
   });
 
-  it('does nothing on ground, road, pond or ruins', () => {
-    const r = run(['.=~#'], [spark(0, 0)]);
-    expect(r.frames).toHaveLength(1);
-    for (const c of [1, 2, 3]) {
-      const sparked = run(['.=~#'], [spark(0, c)]);
-      expect(sparked.frames).toHaveLength(1);
-      expect(sparked.stats.cellsDestroyed).toBe(0);
+  it('is rejected on ground, road, pond or ruins (Spark guard)', () => {
+    for (const c of [0, 1, 2, 3]) {
+      expect(errorsOf(['.=~#'], [spark(0, c)])).toHaveLength(1);
     }
   });
 });
@@ -259,7 +256,8 @@ describe('bulldozer', () => {
     for (const c of [1, 2, 3]) {
       expect(f0.cells[at(0, c)]).toMatchObject({
         element: 'ruins',
-        status: 'intact',
+        status: 'destroyed',
+        destroyedBy: 'dozer',
       });
     }
     expect(f0.cells[at(0, 0)]?.element).toBe('tree');
@@ -272,12 +270,19 @@ describe('bulldozer', () => {
     expect(r.cell(3, 0).element).toBe('ruins');
   });
 
-  it('gives no points: bulldozed cells are not destroyed', () => {
+  it('counts as destruction with the full value: demolished cells score', () => {
     const r = run(['hhh'], [bulldozer(0, 0, 'h')]);
-    expect(r.stats.cellsDestroyed).toBe(0);
-    expect(r.stats.baseScore).toBe(0);
-    expect(r.stats.buildingsDestroyed).toBe(0);
+    expect(r.stats.cellsDestroyed).toBe(3);
+    expect(r.stats.demolished).toBe(3);
+    expect(r.stats.baseScore).toBe(6);
+    expect(r.stats.buildingsDestroyed).toBe(3);
     expect(r.stats.buildingsTotal).toBe(3);
+    expect(r.stats.ticks).toBe(0);
+  });
+
+  it('leaves road, pond and ground out of the demolition count', () => {
+    const r = run(['h=~.'], [bulldozer(0, 0, 'h')]);
+    expect(r.stats.demolished).toBe(1);
   });
 
   it('acts as a firebreak', () => {
@@ -377,8 +382,9 @@ describe('wind', () => {
   });
 
   it('does nothing special at the board edge', () => {
-    const r = run([], [wind('E'), spark(0, 11)]);
-    expect(r.frames).toHaveLength(1);
+    const r = run(['...........t'], [wind('E'), spark(0, 11)]);
+    expect(r.frames).toHaveLength(2);
+    expect(r.cell(0, 11).status).toBe('destroyed');
   });
 });
 
@@ -392,13 +398,13 @@ describe('tool order: Rain, Bulldozer, Wind, Meteor, Spark', () => {
     expect(a.stats).toEqual(b.stats);
   });
 
-  it('rain goes before spark: a spark on a rained cell does nothing', () => {
-    const r = run(['t'], [spark(0, 0), rain(0, 0)]);
-    expect(r.frames).toHaveLength(1);
+  it('rain goes before spark: a spark on a rained cell has nothing to light', () => {
+    expect(errorsOf(['t'], [spark(0, 0), rain(0, 0)])).toHaveLength(1);
   });
 
   it('meteor goes before spark: a spark on a meteor cell finds only ruins', () => {
-    const r = run(['t'], [spark(0, 0), meteor(0, 0)]);
+    expect(errorsOf(['t'], [spark(0, 0), meteor(0, 0)])).toHaveLength(1);
+    const r = run(['t'], [meteor(0, 0)]);
     expect(r.frames).toHaveLength(1);
     expect(r.stats.cellsDestroyed).toBe(1);
   });
@@ -411,14 +417,19 @@ describe('tool order: Rain, Bulldozer, Wind, Meteor, Spark', () => {
     expect(r.cell(0, 2, 0)).toMatchObject({ status: 'burning' });
   });
 
-  it('bulldozer goes before meteor: a bulldozed tank is not destroyed, so it never explodes', () => {
+  it('bulldozer goes before meteor: a demolished tank never explodes', () => {
     const r = run(['ttt', 'tkt', 'ttt'], [meteor(1, 1), bulldozer(1, 0, 'h')]);
     expect(r.frame(0).events.blasts).toEqual([
       { cell: at(1, 1), kind: 'shock' },
     ]);
     expect(r.frames).toHaveLength(1);
-    // The bulldozer took (1,0), (1,1), (1,2). The meteor only destroyed the 6 trees above and below.
-    expect(r.stats.cellsDestroyed).toBe(6);
-    expect(r.cell(1, 1).status).toBe('intact');
+    // The bulldozer took (1,0), (1,1), (1,2): demolished, no blast. The meteor only smashed the
+    // 6 trees above and below.
+    expect(r.stats.cellsDestroyed).toBe(9);
+    expect(r.stats.demolished).toBe(3);
+    expect(r.cell(1, 1)).toMatchObject({
+      status: 'destroyed',
+      destroyedBy: 'dozer',
+    });
   });
 });

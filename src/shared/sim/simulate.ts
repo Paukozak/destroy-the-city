@@ -3,6 +3,7 @@
 // Cells are always visited in row-major order.
 
 import {
+  BLAST_RADIUS,
   DIRECTION_STEP,
   ELEMENT_RULES,
   TOOL_ORDER,
@@ -26,6 +27,7 @@ import type {
   Cell,
   Day,
   Direction,
+  DestroyCause,
   Element,
   FlammableElement,
   Frame,
@@ -85,11 +87,17 @@ function wet(cells: MutableCell[], index: number, ev: Events): void {
 }
 
 /** A destroyed cell becomes Ruins. Returns the element it had, for its destroy effect. */
-function destroy(cells: MutableCell[], index: number, ev: Events): Element {
+function destroy(
+  cells: MutableCell[],
+  index: number,
+  ev: Events,
+  cause: DestroyCause
+): Element {
   const cell = cellAt(cells, index);
   const was = cell.element;
   cell.element = 'ruins';
   cell.status = 'destroyed';
+  cell.destroyedBy = cause;
   cell.burnLeft = 0;
   ev.destroyed.push(index);
   return was;
@@ -109,13 +117,15 @@ function resolveEffects(
 ): void {
   for (const { index, element } of destroyed) {
     if (ELEMENT_RULES[element].effect !== 'flood') continue;
-    for (const n of squareAround(index, 1, false)) wet(cells, n, ev);
+    for (const n of squareAround(index, BLAST_RADIUS.flood, false)) {
+      wet(cells, n, ev);
+    }
   }
   for (const { index, element } of destroyed) {
     const effect = ELEMENT_RULES[element].effect;
     if (effect !== 'ring' && effect !== 'area') continue;
     ev.blasts.push({ cell: index, kind: effect });
-    for (const n of squareAround(index, effect === 'ring' ? 1 : 2, false)) {
+    for (const n of squareAround(index, BLAST_RADIUS[effect], false)) {
       const target = cellAt(cells, n);
       const rule = ELEMENT_RULES[target.element];
       if (
@@ -130,11 +140,17 @@ function resolveEffects(
   }
 }
 
+/** Can a Spark light this cell? A flammable, dry cell that is still intact. */
+function lightable(cell: Cell): boolean {
+  return isFlammable(cell.element) && cell.status === 'intact' && !cell.wet;
+}
+
 /** Applies the tools at tick 0 in the fixed order. Returns the wind directions. */
 function applyTools(
   cells: MutableCell[],
   placements: readonly Placement[],
-  ev: Events
+  ev: Events,
+  deadSparks?: number[]
 ): Direction[] {
   const winds: Direction[] = [];
   for (const tool of TOOL_ORDER) {
@@ -149,10 +165,13 @@ function applyTools(
         case 'bulldozer':
           for (const i of footprint(p).cells) {
             const cell = cellAt(cells, i);
-            // Ruins, no points, no effects. Road, pond and ground are left alone.
+            // Controlled demolition: the cell is DESTROYED (full value, counts for missions that
+            // allow any method) but triggers NO effect: no explosion, no flood. Road, pond and
+            // ground are left alone.
             if (!isFlammable(cell.element)) continue;
             cell.element = 'ruins';
-            cell.status = 'intact';
+            cell.status = 'destroyed';
+            cell.destroyedBy = 'dozer';
             cell.burnLeft = 0;
             ev.bulldozed.push(i);
           }
@@ -166,7 +185,10 @@ function applyTools(
             const cell = cellAt(cells, i);
             if (!isFlammable(cell.element) || cell.status === 'destroyed')
               continue;
-            hit.push({ index: i, element: destroy(cells, i, ev) });
+            hit.push({
+              index: i,
+              element: destroy(cells, i, ev, 'meteor'),
+            });
           }
           resolveEffects(cells, hit, ev);
           // The shockwave: like a blast ring, it ignores neighbor thresholds but never
@@ -191,12 +213,8 @@ function applyTools(
         case 'spark': {
           const i = indexOf(p.row, p.col);
           const cell = cellAt(cells, i);
-          if (
-            isFlammable(cell.element) &&
-            cell.status === 'intact' &&
-            !cell.wet
-          )
-            ignite(cells, i, ev);
+          if (lightable(cell)) ignite(cells, i, ev);
+          else deadSparks?.push(i);
           break;
         }
       }
@@ -259,7 +277,10 @@ function tick(
   for (let i = 0; i < CELL_COUNT; i++) {
     const cell = cellAt(cells, i);
     if (cell.status === 'burning' && cell.burnLeft <= 0) {
-      destroyed.push({ index: i, element: destroy(cells, i, ev) });
+      destroyed.push({
+        index: i,
+        element: destroy(cells, i, ev, 'burn'),
+      });
     }
   }
 
@@ -287,9 +308,11 @@ function computeStats(
     if (ELEMENT_RULES[element].building) buildingsDestroyed++;
   });
   const mission = evaluateMission(day.mission, start, final);
+  const demolished = final.filter((c) => c.destroyedBy === 'dozer').length;
   const missionBonus = mission.passed ? MISSION_BONUS : 0;
   return {
     cellsDestroyed,
+    demolished,
     destroyedByElement,
     buildingsDestroyed,
     buildingsTotal: countBuildings(start),
@@ -311,10 +334,35 @@ function computeStats(
 export function setupBoard(
   start: readonly Element[],
   placements: readonly Placement[]
-): { cells: Cell[]; winds: Direction[] } {
+): { cells: Cell[]; winds: Direction[]; deadSparks: number[] } {
   const cells = buildStartCells(start) as MutableCell[];
-  const winds = applyTools(cells, placements, newEvents());
-  return { cells, winds };
+  const deadSparks: number[] = [];
+  const winds = applyTools(cells, placements, newEvents(), deadSparks);
+  return { cells, winds, deadSparks };
+}
+
+/**
+ * SPARK GUARD. Can a Spark placed on (row, col) light anything, given the OTHER tools in the
+ * plan? It needs a flammable, dry, intact cell: bare ground, decoration, road, water, ruins and
+ * wet cells (a Rain in the plan wets them first), or a cell the Dozer or Meteor already
+ * destroyed, or one the Meteor's shockwave already lit, have nothing to light. simulate() rejects
+ * such a Spark with this same rule, so the server refuses it too, and the client uses this to
+ * show the preview in red.
+ */
+export function canLightCell(
+  start: readonly Element[],
+  others: readonly Placement[],
+  row: number,
+  col: number
+): boolean {
+  if (!inBounds(row, col)) return false;
+  const cells = buildStartCells(start) as MutableCell[];
+  applyTools(
+    cells,
+    others.filter((p) => p.tool !== 'spark'),
+    newEvents()
+  );
+  return lightable(cellAt(cells, indexOf(row, col)));
 }
 
 /**
@@ -357,7 +405,17 @@ export function simulate(
   const cells = buildStartCells(start) as MutableCell[];
 
   const setup = newEvents();
-  const winds = applyTools(cells, placements, setup);
+  const deadSparks: number[] = [];
+  const winds = applyTools(cells, placements, setup, deadSparks);
+  if (deadSparks.length > 0) {
+    return {
+      ok: false,
+      errors: deadSparks.map(
+        (i) =>
+          `spark at (${Math.floor(i / GRID_SIZE)}, ${i % GRID_SIZE}): nothing to light there`
+      ),
+    };
+  }
   const frames: Frame[] = [snapshot(0, cells, setup)];
 
   let ticks = 0;

@@ -6,9 +6,10 @@ import { resultsKey } from './attempts';
 import {
   STREAKS_KEY,
   currentStreak,
-  heatField,
+  heatFields,
   heatKey,
   loadCommunity,
+  resetCommunityDay,
   scoresKey,
   statsKey,
   submitAndRecord,
@@ -47,6 +48,10 @@ function fakeStore() {
       return Promise.resolve(next);
     },
     getAll: (key) => Promise.resolve(Object.fromEntries(hashes.get(key) ?? [])),
+    deleteKey: (key) => {
+      hashes.delete(key);
+      return Promise.resolve();
+    },
   };
   return { store, hashes };
 }
@@ -70,7 +75,10 @@ describe('counting a first scored attempt', () => {
     expect(out.ok && out.fresh).toBe(true);
     expect(read(hashes, heatKey(DAY.id))).toEqual({
       'spark:88': '1', // row 7, col 4
-      'bulldozer:33': '1', // row 2, col 9
+      // Bulldozer, row 2, col 9, horizontal: 3 cells, clipped by nothing (cols 9, 10, 11)
+      'bulldozer:33': '1',
+      'bulldozer:34': '1',
+      'bulldozer:35': '1',
     });
     expect(read(hashes, statsKey(DAY.id))).toEqual({
       players: '1',
@@ -81,8 +89,28 @@ describe('counting a first scored attempt', () => {
   });
 
   it('does not put Wind on the heatmap (it has no cell)', () => {
-    expect(heatField({ tool: 'wind', dir: 'E' })).toBeNull();
-    expect(heatField({ tool: 'meteor', row: 1, col: 2 })).toBe('meteor:14');
+    expect(heatFields({ tool: 'wind', dir: 'E' })).toEqual([]);
+  });
+
+  it('marks the whole footprint: 3x3 for Meteor and Rain, a line for the Dozer', () => {
+    expect(heatFields({ tool: 'meteor', row: 5, col: 5 }).sort()).toEqual(
+      [52, 53, 54, 64, 65, 66, 76, 77, 78].map((c) => `meteor:${c}`).sort()
+    );
+    expect(heatFields({ tool: 'rain', row: 5, col: 5 })).toHaveLength(9);
+    expect(
+      heatFields({ tool: 'bulldozer', row: 2, col: 9, orientation: 'v' })
+    ).toEqual(['bulldozer:33', 'bulldozer:45', 'bulldozer:57']);
+    expect(heatFields({ tool: 'spark', row: 7, col: 4 })).toEqual(['spark:88']);
+  });
+
+  it('clips Meteor at the board edge and never writes an off-board cell', () => {
+    const fields = heatFields({ tool: 'meteor', row: 0, col: 0 });
+    expect(fields.sort()).toEqual([
+      'meteor:0',
+      'meteor:1',
+      'meteor:12',
+      'meteor:13',
+    ]);
   });
 
   it('counts a player who failed, without a pass', async () => {
@@ -166,6 +194,7 @@ describe('the community view', () => {
     expect(c?.heat.spark[88]).toBe(2);
     expect(c?.heat.spark[13]).toBe(1); // row 1, col 1 (the failed player)
     expect(c?.heat.bulldozer[33]).toBe(2);
+    expect(c?.heat.bulldozer[35]).toBe(2); // the far end of the line counts too
     expect(c?.heat.rain.every((n) => n === 0)).toBe(true);
     expect(c?.heat.meteor).toHaveLength(144);
     expect(Object.keys(c?.heat ?? {}).sort()).toEqual([...HEAT_TOOLS].sort());
@@ -361,5 +390,51 @@ describe('the streak, written on the first scored attempt of each day id', () =>
     await submitAndRecord(store, dayN(1), 't2_a', [], AT);
     expect(hashes.has(STREAKS_KEY)).toBe(false);
     expect(hashes.has(resultsKey(dayN(1).id))).toBe(false);
+  });
+});
+
+describe('resetCommunityDay', () => {
+  const OTHER = { ...DAY, id: '002' } as Day;
+
+  it('wipes heat, stats, scores and all results of that day only', async () => {
+    const { store, hashes } = fakeStore();
+    await submitAndRecord(store, DAY, 't2_a', WIN, AT);
+    await submitAndRecord(store, DAY, 't2_b', LOSE, AT);
+    await submitAndRecord(store, OTHER, 't2_a', WIN, AT);
+
+    await resetCommunityDay(store, DAY.id);
+
+    for (const key of [
+      heatKey(DAY.id),
+      statsKey(DAY.id),
+      scoresKey(DAY.id),
+      resultsKey(DAY.id),
+    ]) {
+      expect(hashes.has(key)).toBe(false);
+    }
+    // Another day and the streaks are untouched.
+    expect(hashes.has(resultsKey(OTHER.id))).toBe(true);
+    expect(hashes.has(heatKey(OTHER.id))).toBe(true);
+    expect(hashes.has(STREAKS_KEY)).toBe(true);
+  });
+
+  it('lets everyone play the day again and counts them from zero', async () => {
+    const { store } = fakeStore();
+    await submitAndRecord(store, DAY, 't2_a', WIN, AT);
+    await submitAndRecord(store, DAY, 't2_b', LOSE, AT);
+    expect(await loadCommunity(store, DAY, 't2_a')).not.toBeNull();
+
+    await resetCommunityDay(store, DAY.id);
+    expect(await loadCommunity(store, DAY, 't2_a')).toBeNull();
+
+    const again = await submitAndRecord(store, DAY, 't2_a', WIN, AT);
+    expect(again.ok && again.fresh).toBe(true);
+    const community = await loadCommunity(store, DAY, 't2_a');
+    expect(community?.players).toBe(1);
+  });
+
+  it('is harmless on a day with no data', async () => {
+    const { store } = fakeStore();
+    await expect(resetCommunityDay(store, DAY.id)).resolves.toBeUndefined();
   });
 });

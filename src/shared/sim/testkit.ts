@@ -73,6 +73,16 @@ export function run(
   return runDay(dayOf(rows, mission), placements);
 }
 
+/** The errors simulate() gives for a plan, or an empty list if it is accepted. */
+export function errorsOf(
+  rows: readonly string[],
+  placements: readonly Placement[],
+  mission: Mission = ANY_MISSION
+): string[] {
+  const result = simulate(dayOf(rows, mission), placements);
+  return result.ok ? [] : [...result.errors];
+}
+
 export function runDay(day: Day, placements: readonly Placement[]): Run {
   const result = simulate(day, placements);
   if (!result.ok)

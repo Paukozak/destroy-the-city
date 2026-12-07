@@ -68,7 +68,12 @@ const DAY_002: CatalogDay = {
     'hh..tt..=..T',
   ],
   loadout: ['spark', 'bulldozer', 'rain'],
-  mission: { type: 'destroyPercentAndSurvive', percent: 40, survive: 'tank' },
+  mission: {
+    type: 'destroyPercentAndSurvive',
+    percent: 40,
+    survive: 'tank',
+    method: 'burn',
+  },
 };
 
 /**
@@ -110,7 +115,12 @@ const DAY_003: CatalogDay = {
     'ht..w..=..~~',
   ],
   loadout: ['spark', 'bulldozer', 'wind'],
-  mission: { type: 'destroyAndSurvive', destroy: 'tank', survive: 'hospital' },
+  mission: {
+    type: 'destroyAndSurvive',
+    destroy: 'tank',
+    survive: 'hospital',
+    method: 'burn',
+  },
 };
 
 /**
@@ -159,7 +169,7 @@ const DAY_004: CatalogDay = {
 const DAY_005: CatalogDay = {
   id: '005',
   title: 'RIVER RUN',
-  hint: 'A shockwave lights cells 2 away.',
+  hint: 'A meteor also lights the ring around its crater.',
   map: [
     '.t~Th=hk~hDt',
     'Th~hh=w.~hh.',

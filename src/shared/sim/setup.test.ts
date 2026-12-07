@@ -22,7 +22,7 @@ describe('setupBoard', () => {
   const cases: Placement[][] = [
     [],
     [spark(0, 1)],
-    [rain(1, 2), spark(0, 1)],
+    [rain(3, 1), spark(0, 1)],
     [bulldozer(1, 1, 'h'), spark(0, 1)],
     [meteor(1, 1), wind('E')],
     [wind('N'), spark(2, 6)],

@@ -317,6 +317,8 @@ export function solveSlice(
   const visit = (weight: number): void => {
     const placements = chosen.filter((p): p is Placement => p !== null);
     const board = setupBoard(start, placements);
+    // Spark guard: a combination whose Spark has nothing to light is not a legal plan.
+    if (board.deadSparks.length > 0) return;
     const key = boardKey(cellCodes(board.cells), board.winds);
     let win = cache.get(key);
     if (win === undefined) {

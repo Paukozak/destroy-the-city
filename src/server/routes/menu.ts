@@ -3,6 +3,8 @@ import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
 import { dayIdForTarget, resetResult } from '../core/attempts';
 import { createPost } from '../core/post';
+import { resetCommunityDay } from '../core/community';
+import { DEMO_DAY_ID } from '../../shared/days';
 import { redisStore } from '../core/redis-store';
 
 export const menu = new Hono();
@@ -76,5 +78,29 @@ menu.post('/reset-score', async (c) => {
   } catch (error) {
     console.error('Error resetting score:', error);
     return c.json<UiResponse>({ showToast: 'Failed to reset score' }, 200);
+  }
+});
+
+/**
+ * DESTRUCTIVE testing aid, moderators only (devvit.json: forUserType "moderator"). Wipes the
+ * community data and every user's result for the DEMO day, so the demo starts clean. The day is
+ * fixed on the server: nothing in the request picks what is deleted.
+ */
+menu.post('/reset-community', async (c) => {
+  try {
+    await resetCommunityDay(redisStore, DEMO_DAY_ID);
+    return c.json<UiResponse>(
+      {
+        showToast:
+          'Community data and all results for the demo day were deleted.',
+      },
+      200
+    );
+  } catch (error) {
+    console.error('Error resetting community data:', error);
+    return c.json<UiResponse>(
+      { showToast: 'Failed to reset community data' },
+      200
+    );
   }
 });

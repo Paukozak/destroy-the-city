@@ -3,7 +3,6 @@ import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 import { GRID_SIZE } from '../../shared/sim';
 import type { Cell, Direction, FrameEvents, ToolKind } from '../../shared/sim';
 import { hashCell, planCars, roadTileName, waterTileName } from './terrain';
-import { ANIMATED_PROPS } from './decor';
 import { fxKind, lampSide } from './lights';
 import { layoutKey, planLots } from './lots';
 import { ELEMENT_NAMES } from './text';
@@ -21,6 +20,8 @@ interface BoardProps {
   tick: number;
   /** Cells of the preview footprint. */
   preview: ReadonlySet<number>;
+  /** The preview cannot be placed (a Spark with nothing to light): drawn in red. */
+  previewBad?: boolean;
   /** Meteor only: the ring the shockwave will reach, drawn lighter than the crater. */
   previewRing?: ReadonlySet<number>;
   /**
@@ -52,6 +53,7 @@ function BoardView({
   tick,
   preview,
   previewRing = EMPTY,
+  previewBad = false,
   aiming,
   onAim,
   onPlace,
@@ -213,7 +215,7 @@ function BoardView({
         if (bulldozed.has(i)) classes.push('ev-bulldoze');
         if (wetted.has(i)) classes.push('ev-wet');
         if (placed.has(i)) classes.push('placed');
-        if (preview.has(i)) classes.push('pv');
+        if (preview.has(i)) classes.push(previewBad ? 'pv bad' : 'pv');
         else if (previewRing.has(i)) classes.push('pv-ring');
         if (inspected === i) classes.push('inspected');
         const marker = markers.get(i);
@@ -231,32 +233,15 @@ function BoardView({
                 <span className={`fx beacon-${kind}`} style={phase} />
               )}
               {kind === 'house' && roofOfHouse(hashCell(row, col), phase)}
-              {kind === 'tower' && roofOfTower(hashCell(row, col), phase)}
             </>
           );
         } else if (cell.element === 'empty' && lot !== null) {
-          const prop = lot.prop;
-          const animated = prop !== null && ANIMATED_PROPS.includes(prop);
-          if (prop !== null) {
-            fx = (
-              <span
-                className={`deco ${
-                  animated
-                    ? `anim-${prop.slice(4).toLowerCase()}`
-                    : `spr-${prop}`
-                }${lot.corner ? ` corner-${lot.corner}` : ''}`}
-                style={phase}
-              />
-            );
-          }
-          const side =
-            prop === null
-              ? lampSide(
-                  hashCell(row, col),
-                  col < GRID_SIZE - 1 && isRoad(row, col + 1),
-                  col > 0 && isRoad(row, col - 1)
-                )
-              : null;
+          // Street lamp glow on the empty cells beside a road: light only, nothing stands there.
+          const side = lampSide(
+            hashCell(row, col),
+            col < GRID_SIZE - 1 && isRoad(row, col + 1),
+            col > 0 && isRoad(row, col - 1)
+          );
           if (side !== null) {
             fx = <span className={`fx lamp lamp-${side}`} style={phase} />;
           }
@@ -330,52 +315,17 @@ function BoardView({
 }
 
 /**
- * Small static details on a house roof, one thing per house: an air conditioner, a chimney
- * that smokes, a satellite dish or an awning over the door. About one house in six has
- * nothing, so the street does not look stamped.
+ * A house may have a chimney that smokes (about one house in three). Nothing else stands on a
+ * roof: a gadget on top of a building could be mistaken for a separate element.
  */
 function roofOfHouse(h: number, phase: CSSProperties): ReactNode {
-  switch (h % 6) {
-    case 0:
-      return <span className="deco spr-roofBox" />;
-    case 1:
-      return (
-        <>
-          <span className="deco spr-roofChimney" />
-          <span className="deco puff spr-puffHouse" style={phase} />
-        </>
-      );
-    case 2:
-      return <span className="deco spr-roofDish" />;
-    case 3:
-      return <span className="deco spr-roofAwning" />;
-    case 4:
-      return (
-        <>
-          <span className="deco spr-roofDish" />
-          <span className="deco spr-roofAwning" />
-        </>
-      );
-    default:
-      return null;
-  }
-}
-
-/** Air conditioners on a tower roof, one in three with a puff of steam. */
-function roofOfTower(h: number, phase: CSSProperties): ReactNode {
-  switch (h % 3) {
-    case 0:
-      return <span className="deco spr-roofAc" />;
-    case 1:
-      return (
-        <>
-          <span className="deco spr-roofAc" />
-          <span className="deco puff spr-puffTower" style={phase} />
-        </>
-      );
-    default:
-      return null;
-  }
+  if (h % 3 !== 1) return null;
+  return (
+    <>
+      <span className="deco spr-roofChimney" />
+      <span className="deco puff spr-puffHouse" style={phase} />
+    </>
+  );
 }
 
 // Where each piece of debris flies, in cells from the impact: a few specks, not a fireworks show.

@@ -4,6 +4,8 @@ import {
   HEAT_STEPS,
   communityLines,
   heatChoices,
+  HEAT_LEGEND,
+  heatCellLine,
   heatCounts,
   heatLevels,
   passRate,
@@ -164,5 +166,24 @@ describe('shareText', () => {
     }
     const grid = text.split('\n').slice(2).join('');
     expect(/^[\u{1F7E5}\u{1F7E9}\u{1F7E6}\u{2B1B}]+$/u.test(grid)).toBe(true);
+  });
+});
+
+describe('heat cell line and legend', () => {
+  it('says how many players used the shown tool on a tapped cell', () => {
+    expect(heatCellLine('spark', 12)).toBe('12 PLAYERS USED SPARK HERE');
+    expect(heatCellLine('spark', 1)).toBe('1 PLAYER USED SPARK HERE');
+    expect(heatCellLine('bulldozer', 3)).toBe('3 PLAYERS USED DOZER HERE');
+    expect(heatCellLine('rain', 0)).toBe('NOBODY USED RAIN HERE');
+  });
+
+  it('counts tools, not players, for ALL', () => {
+    expect(heatCellLine('all', 5)).toBe('5 TOOLS PLACED HERE');
+    expect(heatCellLine('all', 1)).toBe('1 TOOL PLACED HERE');
+    expect(heatCellLine('all', 0)).toBe('NO TOOLS PLACED HERE');
+  });
+
+  it('has the one-line legend', () => {
+    expect(HEAT_LEGEND).toBe('PINK = WHERE PLAYERS PUT TOOLS');
   });
 });

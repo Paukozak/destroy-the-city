@@ -38,6 +38,8 @@ interface BoardProps {
   inspected: number | null;
   wind: WindArrow | null;
   onTap: (row: number, col: number) => void;
+  /** Community heatmap: a shade 0..4 per cell, row-major. Null when it is not shown. */
+  heat?: readonly number[] | null;
 }
 
 const EMPTY: ReadonlySet<number> = new Set();
@@ -58,6 +60,7 @@ function BoardView({
   inspected,
   wind,
   onTap,
+  heat = null,
 }: BoardProps) {
   const boardRef = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
@@ -274,6 +277,7 @@ function BoardView({
           >
             {marker !== undefined && <span className={`marker m-${marker}`} />}
             {fx}
+            {(heat?.[i] ?? 0) > 0 && <span className={`heat h${heat?.[i]}`} />}
           </button>
         );
       })}

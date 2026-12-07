@@ -3,18 +3,19 @@ import { context, redis, reddit } from '@devvit/web/server';
 import { MAX_SUBMIT_BODY } from '../../shared/api';
 import type {
   ApiError,
+  CommunityResponse,
   DayResponse,
   DecrementResponse,
   IncrementResponse,
   InitResponse,
   SubmitResponse,
 } from '../../shared/api';
+import { dayForPost, loadDay, parseSubmitBody } from '../core/attempts';
 import {
-  dayForPost,
-  loadDay,
-  parseSubmitBody,
-  submitAttempt,
-} from '../core/attempts';
+  currentStreak,
+  loadCommunity,
+  submitAndRecord,
+} from '../core/community';
 import { redisStore } from '../core/redis-store';
 
 type ErrorResponse = ApiError;
@@ -129,7 +130,11 @@ api.get('/day', async (c) => {
     if (found.legacy) {
       console.warn(`Post ${postId} has no day record: playing the demo day`);
     }
-    return c.json<DayResponse>(await loadDay(redisStore, found.day, userId));
+    const day = await loadDay(redisStore, found.day, userId);
+    return c.json<DayResponse>({
+      ...day,
+      streak: await currentStreak(redisStore, userId, new Date()),
+    });
   } catch (error) {
     console.error(`GET /api/day failed for post ${postId}:`, error);
     return c.json<ErrorResponse>(SERVER_ERROR, 500);
@@ -170,11 +175,13 @@ api.post('/submit', async (c) => {
         404
       );
     }
-    const outcome = await submitAttempt(
+    // The community counters and the streak are written inside, only for a first attempt.
+    const outcome = await submitAndRecord(
       redisStore,
       found.day,
       userId,
-      body.placements
+      body.placements,
+      new Date()
     );
     if (!outcome.ok) {
       return c.json<ErrorResponse>(
@@ -186,9 +193,45 @@ api.post('/submit', async (c) => {
       type: 'submit',
       fresh: outcome.fresh,
       result: outcome.result,
+      streak: outcome.streak,
     });
   } catch (error) {
     console.error(`POST /api/submit failed for post ${postId}:`, error);
+    return c.json<ErrorResponse>(SERVER_ERROR, 500);
+  }
+});
+
+/**
+ * The day's community aggregates (heatmap, players, pass rate, your rank). Only for a user who
+ * already has a scored result for this post's day: before that it answers 403, so nothing
+ * about other players' choices leaks before someone has played. Counts only, never names.
+ */
+api.get('/community', async (c) => {
+  const { postId, userId } = context;
+  if (!postId) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'This only works inside a post' },
+      400
+    );
+  }
+  try {
+    const found = await dayForPost(redisStore, postId);
+    if (found === null) {
+      return c.json<ErrorResponse>(
+        { status: 'error', message: 'This post has no playable day' },
+        404
+      );
+    }
+    const community = await loadCommunity(redisStore, found.day, userId);
+    if (community === null) {
+      return c.json<ErrorResponse>(
+        { status: 'error', message: 'Play today first to see the community' },
+        403
+      );
+    }
+    return c.json<CommunityResponse>(community);
+  } catch (error) {
+    console.error(`GET /api/community failed for post ${postId}:`, error);
     return c.json<ErrorResponse>(SERVER_ERROR, 500);
   }
 });

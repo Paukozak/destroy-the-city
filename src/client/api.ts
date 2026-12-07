@@ -3,6 +3,7 @@
 
 import type {
   ApiError,
+  CommunityResponse,
   DayResponse,
   SubmitRequest,
   SubmitResponse,
@@ -52,4 +53,9 @@ export function submitPlacements(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+}
+
+/** The day's aggregates. The server only answers once this user has a scored result. */
+export function fetchCommunity(): Promise<CommunityResponse> {
+  return call<CommunityResponse>('/api/community');
 }

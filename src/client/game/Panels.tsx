@@ -6,7 +6,12 @@ import type {
   SimStats,
   ToolKind,
 } from '../../shared/sim';
+import type { CommunityResponse } from '../../shared/api';
+import type { Streak } from '../../shared/streak';
+import { useState } from 'react';
 import { FONT_FOLDER } from '../fonts';
+import { HEAT_LABELS, communityLines, streakChip } from './community';
+import type { HeatChoice } from './community';
 import { HOW_TO_STEPS } from './howto';
 import type { CardMode } from './session';
 import { missionChips, missionTitle, scoreRows, TOOL_NAMES } from './text';
@@ -232,6 +237,9 @@ export function ResultCard({
   mode,
   message,
   officialScore,
+  streak,
+  onTab,
+  onShare,
   onTryAgain,
   onClear,
   onRetry,
@@ -243,6 +251,12 @@ export function ResultCard({
   message?: string | undefined;
   /** In practice, the score the user already has on the server, if any. */
   officialScore?: number | null;
+  /** The player's streak, shown as a chip on a scored card. */
+  streak?: Streak | null;
+  /** Given only for a scored card: shows the RESULT / COMMUNITY tabs. */
+  onTab?: (view: ResultView) => void;
+  /** Given only for a scored card: shows the SHARE button. */
+  onShare?: () => void;
   onTryAgain: () => void;
   onClear: () => void;
   onRetry?: () => void;
@@ -255,6 +269,9 @@ export function ResultCard({
     <div className="result">
       <div className="card">
         <div className="bar">{CARD_TITLES[mode]}</div>
+        {scoredRun && onTab !== undefined && !waiting && (
+          <ResultTabs view="result" onPick={onTab} />
+        )}
         {waiting || stats === null ? (
           <div className="rows">
             <div className="row">
@@ -303,6 +320,12 @@ export function ResultCard({
                   <span>TOTAL</span>
                   <span>{stats.score}</span>
                 </div>
+                {scoredRun && streakChip(streak) !== null && (
+                  <div className="row">
+                    <span className="chip done">{streakChip(streak)}</span>
+                    <span>BEST {streak?.best}</span>
+                  </div>
+                )}
                 {mode === 'practice' && (
                   <div className="row">
                     <span>NOT SCORED</span>
@@ -332,11 +355,156 @@ export function ResultCard({
               {scoredRun ? 'PRACTICE' : 'TRY AGAIN'}
             </button>
           )}
+          {scoredRun && onShare !== undefined && !waiting && (
+            <button type="button" className="btn" onClick={onShare}>
+              SHARE
+            </button>
+          )}
           {mode !== 'saving' && mode !== 'failed' && (
             <button type="button" className="btn" onClick={onClear}>
               CLEAR
             </button>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The two views of a scored result: the card, and the community heatmap. */
+export type ResultView = 'result' | 'community';
+
+export function ResultTabs({
+  view,
+  onPick,
+}: {
+  view: ResultView;
+  onPick: (view: ResultView) => void;
+}) {
+  return (
+    <div className="tabs" role="tablist">
+      {(['result', 'community'] as const).map((tab) => (
+        <button
+          key={tab}
+          type="button"
+          role="tab"
+          aria-selected={view === tab}
+          className={`tab${view === tab ? ' sel' : ''}`}
+          onClick={() => onPick(tab)}
+        >
+          {tab === 'result' ? 'RESULT' : 'COMMUNITY'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export type CommunityState =
+  | { readonly status: 'loading' }
+  | { readonly status: 'error'; readonly message: string }
+  | { readonly status: 'ready'; readonly data: CommunityResponse };
+
+/**
+ * The community view. The heatmap itself is drawn on the board; this is the toggle and the
+ * numbers under it. Only aggregates, nothing about any one player.
+ */
+export function CommunityPanel({
+  state,
+  choices,
+  choice,
+  onChoice,
+  onRetry,
+}: {
+  state: CommunityState;
+  choices: readonly HeatChoice[];
+  choice: HeatChoice;
+  onChoice: (choice: HeatChoice) => void;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="community">
+      {state.status === 'loading' && <div className="row">LOADING...</div>}
+      {state.status === 'error' && (
+        <>
+          <div className="row">{state.message.toUpperCase()}</div>
+          <button type="button" className="btn primary" onClick={onRetry}>
+            RETRY
+          </button>
+        </>
+      )}
+      {state.status === 'ready' && (
+        <>
+          <div className="heat-toggle" role="group" aria-label="Heatmap tool">
+            {choices.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={choice === c}
+                className={`chip pick${choice === c ? ' on' : ''}`}
+                onClick={() => onChoice(c)}
+              >
+                {HEAT_LABELS[c]}
+              </button>
+            ))}
+          </div>
+          <div className="heat-lines">
+            {communityLines(state.data).map((line, n) => (
+              <div key={line} className={n === 3 ? 'row total' : 'row'}>
+                {line}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The share card: the text on screen, a COPY button, and the text in a field that selects
+ * itself on tap, for the webviews that refuse to copy by themselves.
+ */
+export function ShareCard({
+  text,
+  onCopy,
+  onClose,
+}: {
+  text: string;
+  /** Resolves true if the text reached the clipboard. */
+  onCopy: (text: string) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <div className="result">
+      <div className="card">
+        <div className="bar">SHARE YOUR RESULT</div>
+        <div className="rows">
+          <textarea
+            className="share-text"
+            readOnly
+            rows={15}
+            value={text}
+            aria-label="Result card text"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          {note !== null && <div className="row">{note}</div>}
+        </div>
+        <div className="card-actions">
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() =>
+              onCopy(text).then((ok) =>
+                setNote(ok ? 'COPIED!' : 'TAP THE TEXT, THEN COPY IT.')
+              )
+            }
+          >
+            COPY
+          </button>
+          <button type="button" className="btn" onClick={onClose}>
+            BACK
+          </button>
         </div>
       </div>
     </div>

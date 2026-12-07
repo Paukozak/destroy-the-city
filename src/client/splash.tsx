@@ -2,10 +2,19 @@ import './index.css';
 
 import { navigateTo } from '@devvit/web/client';
 import { context, requestExpandedMode } from '@devvit/web/client';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { fetchDay } from './api';
+import { streakChip } from './game/community';
 
 export const Splash = () => {
+  const [chip, setChip] = useState<string | null>(null);
+  useEffect(() => {
+    // The chip is a nice extra: if the request fails, the splash just has no chip.
+    fetchDay()
+      .then((day) => setChip(streakChip(day.streak)))
+      .catch(() => setChip(null));
+  }, []);
   return (
     <div className="flex relative flex-col justify-center items-center min-h-screen gap-4 bg-white dark:bg-gray-900">
       <img
@@ -25,6 +34,18 @@ export const Splash = () => {
           to get started.
         </p>
       </div>
+      {chip !== null && (
+        <div
+          className="px-3 py-1 text-sm font-bold"
+          style={{
+            background: '#120C33',
+            color: '#5ED4C6',
+            border: '2px solid #5ED4C6',
+          }}
+        >
+          {chip}
+        </div>
+      )}
       <div className="flex items-center justify-center mt-5">
         <button
           className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-auto h-10 rounded-full cursor-pointer transition-colors px-4 hover:bg-[#c23300] dark:hover:bg-orange-700"

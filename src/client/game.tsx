@@ -28,20 +28,34 @@ import type {
   Frame,
   ToolKind,
 } from '../shared/sim';
-import { fetchDay, submitPlacements } from './api';
+import type { CommunityResponse } from '../shared/api';
+import type { Streak } from '../shared/streak';
+import { fetchCommunity, fetchDay, submitPlacements } from './api';
 import { loadPixelFont } from './fonts';
 import { Board } from './game/Board';
 import type { WindArrow } from './game/Board';
 import {
+  CommunityPanel,
   ContextRow,
   FontMissing,
   HowToPlay,
   DayPicker,
   MissionBar,
   ResultCard,
+  ResultTabs,
+  ShareCard,
   TitleBar,
   ToolBar,
 } from './game/Panels';
+import type { CommunityState, ResultView } from './game/Panels';
+import {
+  copyText,
+  heatChoices,
+  heatCounts,
+  heatLevels,
+  shareText,
+} from './game/community';
+import type { HeatChoice } from './game/community';
 import { hasSeenHowTo, markHowToSeen } from './game/howto';
 import { SIDE_WIDTH, planLayout } from './game/layout';
 import { layoutKey, planLots } from './game/lots';
@@ -92,6 +106,7 @@ interface Loaded {
   readonly day: CatalogDay;
   readonly canScore: boolean;
   readonly result: StoredResult | null;
+  readonly streak: Streak | null;
 }
 
 /** The board for one day, with the day's start state worked out once. */
@@ -115,7 +130,12 @@ function storedRun(day: Day, result: StoredResult | null): Run | null {
   return replay.ok ? { frames: replay.frames, stats: replay.stats } : null;
 }
 
-const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
+const Game = ({
+  day: postDay,
+  canScore,
+  result: firstResult,
+  streak: firstStreak,
+}: Loaded) => {
   const [plan, dispatch] = useReducer(
     planReducer,
     postDay.loadout,
@@ -134,6 +154,15 @@ const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
   const [save, setSave] = useState<Save>(
     first === null ? { status: 'none' } : { status: 'saved', fresh: false }
   );
+  // The streak, as the server last said (on load and after the scored submit).
+  const [streak, setStreak] = useState<Streak | null>(firstStreak);
+  // After a scored result: the card, or the community heatmap on the board.
+  const [view, setView] = useState<ResultView>('result');
+  const [sharing, setSharing] = useState(false);
+  const [heatChoice, setHeatChoice] = useState<HeatChoice>('all');
+  const [community, setCommunity] = useState<CommunityState>({
+    status: 'loading',
+  });
   const inFlight = useRef(false);
   // Which run owns the card. A late answer for an older run must not change a newer card.
   const runId = useRef(0);
@@ -243,6 +272,7 @@ const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
       (response) => {
         inFlight.current = false;
         setResult(response.result);
+        if (response.streak !== undefined) setStreak(response.streak);
         if (isMismatch(local, placements, response)) {
           console.warn(
             'The server scored this run differently from the local simulation. Showing the server score.',
@@ -301,6 +331,8 @@ const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
 
   const backToPlan = (clear: boolean) => {
     setPhase('plan');
+    setView('result');
+    setSharing(false);
     setRun(null);
     setFrameIdx(0);
     setInspected(null);
@@ -354,6 +386,44 @@ const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
       hint: DAY.hint,
     });
   };
+  // The community view asks the server once it is opened (the server refuses until this user
+  // has a scored result, so nothing leaks before playing).
+  const loadCommunity = () => {
+    setCommunity({ status: 'loading' });
+    fetchCommunity().then(
+      (data: CommunityResponse) => setCommunity({ status: 'ready', data }),
+      (error: unknown) =>
+        setCommunity({
+          status: 'error',
+          message:
+            error instanceof Error ? error.message : 'Could not load it.',
+        })
+    );
+  };
+  const onTab = (next: ResultView) => {
+    setView(next);
+    if (next === 'community' && community.status !== 'ready') loadCommunity();
+  };
+  // The share text is built from the SCORED run, replayed locally, whatever is on screen.
+  const shareOf = (scored: StoredResult): string => {
+    const replay = simulate(DAY, scored.placements);
+    return shareText({
+      label: dayLabel(DAY.id, DAY.title),
+      passed: scored.stats.mission.passed,
+      score: scored.stats.score,
+      streak,
+      start: START_CELLS,
+      end: replay.ok
+        ? (replay.frames[replay.frames.length - 1]?.cells ?? [])
+        : [],
+    });
+  };
+  const inCommunity =
+    view === 'community' && phase === 'result' && result !== null;
+  const heat =
+    inCommunity && community.status === 'ready'
+      ? heatLevels(heatCounts(community.data, heatChoice))
+      : null;
   const coach = info();
   const mode = cardMode(plan.dev, save);
   // The scored card already says what it is: the banner only speaks while planning or practicing.
@@ -420,8 +490,16 @@ const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
               inspected={inspected}
               wind={wind}
               onTap={onCellTap}
+              heat={heat}
             />
-            {phase === 'result' && run !== null && (
+            {phase === 'result' && sharing && result !== null && (
+              <ShareCard
+                text={shareOf(result)}
+                onCopy={copyText}
+                onClose={() => setSharing(false)}
+              />
+            )}
+            {phase === 'result' && run !== null && !inCommunity && !sharing && (
               <ResultCard
                 stats={
                   mode === 'saving' || mode === 'failed'
@@ -433,6 +511,10 @@ const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
                 mode={mode}
                 message={save.status === 'failed' ? save.message : undefined}
                 officialScore={result?.stats.score ?? null}
+                streak={streak}
+                {...(result !== null && save.status === 'saved'
+                  ? { onTab, onShare: () => setSharing(true) }
+                  : {})}
                 onTryAgain={() => backToPlan(false)}
                 onClear={() => backToPlan(true)}
                 onRetry={onRetry}
@@ -451,6 +533,18 @@ const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
                 <div className="detail">{coach.detail}</div>
               )}
             </div>
+            {inCommunity && (
+              <>
+                <ResultTabs view="community" onPick={onTab} />
+                <CommunityPanel
+                  state={community}
+                  choices={heatChoices(DAY.loadout)}
+                  choice={heatChoice}
+                  onChoice={setHeatChoice}
+                  onRetry={loadCommunity}
+                />
+              </>
+            )}
             <ToolBar
               slots={slotsOf(plan)}
               selected={plan.tool}
@@ -555,6 +649,7 @@ export const App = () => {
                   day,
                   canScore: response.canScore,
                   result: response.result,
+                  streak: response.streak ?? null,
                 },
               }
         );

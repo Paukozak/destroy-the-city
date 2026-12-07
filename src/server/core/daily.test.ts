@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_IDS } from '../../shared/days';
-import { DAILY_KEY, createDailyPost } from './daily';
+import { DAILY_KEY, createDailyPost, createScheduledPost } from './daily';
 import type { HashStore } from './attempts';
 
 function fakeStore() {
@@ -93,5 +93,45 @@ describe('createDailyPost', () => {
       id: 't3_ok',
     }));
     expect(retry.created).toBe(true);
+  });
+});
+
+describe('createScheduledPost', () => {
+  it('before the start date: no post and the guard is untouched', async () => {
+    const { store, hashes } = fakeStore();
+    let calls = 0;
+    const out = await createScheduledPost(
+      store,
+      new Date('2026-12-08T13:00:00Z'),
+      async () => {
+        calls++;
+        return { id: 't3_x' };
+      }
+    );
+    expect(out).toEqual({ skipped: true, date: '2026-12-08' });
+    expect(calls).toBe(0);
+    expect(hashes.has(DAILY_KEY)).toBe(false);
+  });
+
+  it('on the start date: creates the post', async () => {
+    const { store, hashes } = fakeStore();
+    const out = await createScheduledPost(
+      store,
+      new Date('2026-12-09T13:00:00Z'),
+      async () => ({ id: 't3_s' })
+    );
+    expect(out).toEqual({ created: true, postId: 't3_s', dayId: DAY_IDS[0] });
+    expect(hashes.get(DAILY_KEY)?.get('2026-12-09')).toBe('t3_s');
+  });
+
+  it('the manual path (createDailyPost) still works before the start date', async () => {
+    const { store, hashes } = fakeStore();
+    const out = await createDailyPost(
+      store,
+      new Date('2026-12-08T13:00:00Z'),
+      async () => ({ id: 't3_m' })
+    );
+    expect(out.created).toBe(true);
+    expect(hashes.get(DAILY_KEY)?.get('2026-12-08')).toBe('t3_m');
   });
 });

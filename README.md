@@ -57,8 +57,24 @@ in [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
   (`src/shared/days.ts`).
 - The day is picked from the UTC date and cycles through the catalog (`src/shared/daily.ts`).
   It changes at 00:00 UTC, starting on 2026-12-09.
-- A Devvit scheduler task (cron `0 13 * * *`) creates the daily post. A Redis guard makes sure
-  only one post is created per UTC date, even if the task fires twice.
+- Automatic daily posting is implemented and tested: a Devvit scheduler task (cron
+  `0 13 * * *`, start date 2026-12-09) creates the post, and a Redis guard makes sure only one
+  post is made per UTC date. It is turned off for the contest: there is no `scheduler` block in
+  `devvit.json`, so no cron runs. The five catalog days were posted by hand so judges can play
+  all of them at once.
+- To turn it on, add this back to `devvit.json`:
+
+  ```json
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "0 13 * * *"
+      }
+    }
+  },
+  ```
+
 - Moderators also get menu items to create a post for a specific catalog day and a demo post.
   The demo post is pinned to a fixed catalog day, not to "today", so judges always find a
   playable puzzle between Dec 9 and 16.
@@ -153,8 +169,8 @@ testing only.
 
 **Not verified**
 
-- The scheduler firing the daily post on a real deployment. The app is not published, so the
-  cron task has only been exercised through the manual menu items in the test subreddit.
+- The scheduler task was never run on a real deployment. Its logic is covered by unit tests, and
+  the same post creation was only exercised through the manual menu items in the test subreddit.
 - Redis behavior under many concurrent players. The counters use atomic Redis operations, but no
   load test was run.
 - The share card pasted as a comment from many different accounts and devices.

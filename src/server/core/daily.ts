@@ -7,7 +7,7 @@
 //                      The field is CLAIMED with an atomic set-if-absent BEFORE the post is made,
 //                      so two runs at once (or a scheduler that fires twice) cannot both create it.
 
-import { dayIdForDate, postTitle } from '../../shared/daily';
+import { DAILY_START_DATE, dayIdForDate, postTitle } from '../../shared/daily';
 import { utcDate } from '../../shared/streak';
 import type { HashStore } from './attempts';
 
@@ -27,6 +27,25 @@ export type MakePost = (
   dayId: string,
   title: string
 ) => Promise<{ readonly id: string }>;
+
+export type ScheduledOutcome =
+  { readonly skipped: true; readonly date: string } | DailyOutcome;
+
+/**
+ * What the scheduler task runs. Before DAILY_START_DATE (UTC) it does nothing: no post and the
+ * `dtc:daily` guard is not touched. From that date on it is createDailyPost. The manual menu
+ * items call createDailyPost directly, so they keep working before the start date.
+ */
+export async function createScheduledPost(
+  store: HashStore,
+  now: Date,
+  make: MakePost
+): Promise<ScheduledOutcome> {
+  const date = utcDate(now);
+  // ISO dates compare correctly as plain strings.
+  if (date < DAILY_START_DATE) return { skipped: true, date };
+  return createDailyPost(store, now, make);
+}
 
 /**
  * Creates the post of the day `now` falls on, once. If a post for that date exists (or is

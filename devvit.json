@@ -59,14 +59,6 @@
   "forms": {
     "createDayPost": "/internal/form/create-day-post"
   },
-  "scheduler": {
-    "tasks": {
-      "daily-post": {
-        "endpoint": "/internal/scheduler/daily-post",
-        "cron": "0 13 * * *"
-      }
-    }
-  },
   "permissions": {
     "redis": true,
     "reddit": true

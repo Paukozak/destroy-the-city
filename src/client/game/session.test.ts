@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_ONE } from '../../shared/days';
+import { DEMO_DAY } from '../../shared/days';
 import type { StoredResult, SubmitResponse } from '../../shared/api';
 import { simulate } from '../../shared/sim';
 import type { Placement, SimStats } from '../../shared/sim';
@@ -13,20 +13,20 @@ import {
 import type { ScoringState } from './session';
 
 const WIN: Placement[] = [
-  { tool: 'spark', row: 6, col: 3 },
+  { tool: 'spark', row: 7, col: 4 },
   { tool: 'wind', dir: 'E' },
-  { tool: 'bulldozer', row: 2, col: 9, orientation: 'v' },
+  { tool: 'bulldozer', row: 2, col: 9, orientation: 'h' },
 ];
 const LOSE: Placement[] = [{ tool: 'spark', row: 1, col: 1 }];
 
 function run(placements: Placement[]): SimStats {
-  const r = simulate(DAY_ONE, placements);
+  const r = simulate(DEMO_DAY, placements);
   if (!r.ok) throw new Error(r.errors.join('; '));
   return r.stats;
 }
 
 const stored = (placements: Placement[]): StoredResult => ({
-  dayId: DAY_ONE.id,
+  dayId: DEMO_DAY.id,
   stats: run(placements),
   placements,
 });

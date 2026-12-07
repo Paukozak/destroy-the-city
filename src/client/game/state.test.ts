@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_ONE } from '../../shared/days';
+import { DEMO_DAY } from '../../shared/days';
 import {
   DEV_LOADOUT,
   buildSubmission,
@@ -13,12 +13,12 @@ import {
 import type { PlanAction, PlanState } from './state';
 
 function play(actions: PlanAction[], from?: PlanState): PlanState {
-  return actions.reduce(planReducer, from ?? createPlanState(DAY_ONE.loadout));
+  return actions.reduce(planReducer, from ?? createPlanState(DEMO_DAY.loadout));
 }
 
 describe('picking tools', () => {
   it('shows the day loadout, each tool once, none placed', () => {
-    const s = createPlanState(DAY_ONE.loadout);
+    const s = createPlanState(DEMO_DAY.loadout);
     expect(slotsOf(s)).toEqual([
       { tool: 'spark', placed: false },
       { tool: 'bulldozer', placed: false },
@@ -42,7 +42,7 @@ describe('picking tools', () => {
   it('switching tools drops the old preview', () => {
     const s = play([
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 6, col: 3 },
+      { type: 'aim', row: 6, col: 3 },
       { type: 'selectTool', tool: 'bulldozer' },
     ]);
     expect(s.tool).toBe('bulldozer');
@@ -50,55 +50,61 @@ describe('picking tools', () => {
   });
 });
 
-describe('preview and confirm: tapping any cell of the footprint confirms', () => {
-  it('first tap previews, second tap on the same cell confirms', () => {
-    let s = play([
+describe('one-tap placement: aim shows the preview, place puts the tool down', () => {
+  it('aiming shows the preview and places nothing', () => {
+    const s = play([
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 6, col: 3 },
+      { type: 'aim', row: 6, col: 3 },
     ]);
     expect(previewOf(s)).toEqual({ tool: 'spark', row: 6, col: 3 });
     expect(s.placements).toHaveLength(0);
-    s = planReducer(s, { type: 'tapCell', row: 6, col: 3 });
+  });
+
+  it('place puts the tool down at once: no second tap', () => {
+    const s = play([
+      { type: 'selectTool', tool: 'spark' },
+      { type: 'place', row: 6, col: 3 },
+    ]);
     expect(s.placements).toEqual([{ tool: 'spark', row: 6, col: 3 }]);
     expect(s.tool).toBeNull();
+    expect(previewOf(s)).toBeNull();
     expect(slotsOf(s)[0]).toEqual({ tool: 'spark', placed: true });
   });
 
-  it('tapping outside the footprint moves the preview', () => {
+  it('dragging moves the preview, and releasing places it where the finger is', () => {
     const s = play([
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 6, col: 3 },
-      { type: 'tapCell', row: 2, col: 2 },
+      { type: 'aim', row: 6, col: 3 },
+      { type: 'aim', row: 5, col: 3 },
+      { type: 'aim', row: 4, col: 3 },
+      { type: 'place', row: 4, col: 3 },
     ]);
-    expect(previewOf(s)).toEqual({ tool: 'spark', row: 2, col: 2 });
+    expect(s.placements).toEqual([{ tool: 'spark', row: 4, col: 3 }]);
+  });
+
+  it('dragging off the board hides the preview, and releasing there cancels: the tool stays picked', () => {
+    const s = play([
+      { type: 'selectTool', tool: 'spark' },
+      { type: 'aim', row: 6, col: 3 },
+      { type: 'aimOff' },
+    ]);
+    expect(previewOf(s)).toBeNull();
     expect(s.placements).toHaveLength(0);
+    expect(s.tool).toBe('spark');
   });
 
-  it('a bulldozer line confirms from ANY of its 3 cells, not only the anchor', () => {
-    const base = play([
-      { type: 'selectTool', tool: 'bulldozer' },
-      { type: 'tapCell', row: 4, col: 2 },
+  it('aim and place do nothing without a tool', () => {
+    const s = play([
+      { type: 'aim', row: 1, col: 1 },
+      { type: 'place', row: 1, col: 1 },
     ]);
-    expect(previewOf(base)).toEqual({
-      tool: 'bulldozer',
-      row: 4,
-      col: 2,
-      orientation: 'h',
-    });
-    for (const col of [2, 3, 4]) {
-      const s = planReducer(base, { type: 'tapCell', row: 4, col });
-      expect(s.placements).toHaveLength(1);
-    }
-    // One cell past the line is outside: it moves the preview instead.
-    const moved = planReducer(base, { type: 'tapCell', row: 4, col: 5 });
-    expect(moved.placements).toHaveLength(0);
-    expect(previewOf(moved)).toMatchObject({ row: 4, col: 5 });
+    expect(s).toEqual(createPlanState(DEMO_DAY.loadout));
   });
 
-  it('the orientation toggle rotates the preview in place', () => {
+  it('the dozer orientation is chosen before placing, and the toggle rotates the preview', () => {
     const s = play([
       { type: 'selectTool', tool: 'bulldozer' },
-      { type: 'tapCell', row: 4, col: 2 },
+      { type: 'aim', row: 4, col: 2 },
       { type: 'toggleOrientation' },
     ]);
     expect(previewOf(s)).toEqual({
@@ -107,61 +113,118 @@ describe('preview and confirm: tapping any cell of the footprint confirms', () =
       col: 2,
       orientation: 'v',
     });
+    const done = planReducer(s, { type: 'place', row: 4, col: 2 });
+    expect(done.placements).toEqual([
+      { tool: 'bulldozer', row: 4, col: 2, orientation: 'v' },
+    ]);
   });
 
   it('moves the anchor at the board edge so the footprint fits', () => {
     const s = play([
       { type: 'selectTool', tool: 'bulldozer' },
-      { type: 'tapCell', row: 4, col: 11 },
+      { type: 'place', row: 4, col: 11 },
     ]);
-    expect(previewOf(s)).toEqual({
-      tool: 'bulldozer',
-      row: 4,
-      col: 9,
-      orientation: 'h',
-    });
+    expect(s.placements).toEqual([
+      { tool: 'bulldozer', row: 4, col: 9, orientation: 'h' },
+    ]);
   });
 
   it('cancel drops the preview and keeps the placements', () => {
     const s = play([
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 1, col: 1 },
-      { type: 'tapCell', row: 1, col: 1 },
+      { type: 'place', row: 1, col: 1 },
       { type: 'selectTool', tool: 'bulldozer' },
-      { type: 'tapCell', row: 4, col: 2 },
+      { type: 'aim', row: 4, col: 2 },
       { type: 'cancel' },
     ]);
     expect(s.tool).toBeNull();
     expect(previewOf(s)).toBeNull();
     expect(s.placements).toHaveLength(1);
   });
-
-  it('cell taps do nothing without a tool', () => {
-    const s = play([{ type: 'tapCell', row: 1, col: 1 }]);
-    expect(s).toEqual(createPlanState(DAY_ONE.loadout));
-  });
 });
 
 describe('wind', () => {
-  it('tap an arrow to preview, the same arrow again to confirm', () => {
-    let s = play([
+  it('tapping an arrow places it at once', () => {
+    const s = play([
       { type: 'selectTool', tool: 'wind' },
       { type: 'pickWind', dir: 'E' },
     ]);
-    expect(previewOf(s)).toEqual({ tool: 'wind', dir: 'E' });
-    expect(s.placements).toHaveLength(0);
-    s = planReducer(s, { type: 'pickWind', dir: 'W' });
-    expect(previewOf(s)).toEqual({ tool: 'wind', dir: 'W' });
-    s = planReducer(s, { type: 'pickWind', dir: 'W' });
-    expect(s.placements).toEqual([{ tool: 'wind', dir: 'W' }]);
+    expect(s.placements).toEqual([{ tool: 'wind', dir: 'E' }]);
+    expect(s.tool).toBeNull();
   });
 
-  it('board taps do not place the wind', () => {
+  it('the board does not place or aim the wind', () => {
     const s = play([
       { type: 'selectTool', tool: 'wind' },
-      { type: 'tapCell', row: 3, col: 3 },
+      { type: 'aim', row: 3, col: 3 },
+      { type: 'place', row: 3, col: 3 },
     ]);
     expect(s.placements).toHaveLength(0);
+    expect(previewOf(s)).toBeNull();
+  });
+
+  it('an arrow does nothing unless the wind is the picked tool', () => {
+    expect(play([{ type: 'pickWind', dir: 'N' }]).placements).toHaveLength(0);
+  });
+});
+
+describe('picking a placed tool up again, to move it', () => {
+  const placed = (): PlanState =>
+    play([
+      { type: 'selectTool', tool: 'spark' },
+      { type: 'place', row: 6, col: 3 },
+      { type: 'selectTool', tool: 'wind' },
+      { type: 'pickWind', dir: 'E' },
+    ]);
+
+  it('choosing a placed tool picks it up: its slot is free and it can be placed again', () => {
+    let s = planReducer(placed(), { type: 'selectTool', tool: 'spark' });
+    expect(s.tool).toBe('spark');
+    expect(s.placements).toEqual([{ tool: 'wind', dir: 'E' }]);
+    expect(slotsOf(s)[0]).toEqual({ tool: 'spark', placed: false });
+    s = planReducer(s, { type: 'place', row: 2, col: 2 });
+    expect(s.placements).toEqual([
+      { tool: 'wind', dir: 'E' },
+      { tool: 'spark', row: 2, col: 2 },
+    ]);
+    expect(s.lifted).toBeNull();
+  });
+
+  it('giving up puts it back where it was: cancel, the same tool again, undo or another tool', () => {
+    const lift = () =>
+      planReducer(placed(), { type: 'selectTool', tool: 'spark' });
+    const back = (s: PlanState) =>
+      expect(s.placements).toContainEqual({ tool: 'spark', row: 6, col: 3 });
+    back(planReducer(lift(), { type: 'cancel' }));
+    back(planReducer(lift(), { type: 'selectTool', tool: 'spark' }));
+    back(planReducer(lift(), { type: 'undo' }));
+    const other = planReducer(lift(), { type: 'selectTool', tool: 'wind' });
+    back(other);
+    // The wind was placed too, so it was picked up in its turn.
+    expect(other.tool).toBe('wind');
+    expect(other.placements).toEqual([{ tool: 'spark', row: 6, col: 3 }]);
+  });
+
+  it('a lifted dozer keeps its orientation', () => {
+    const s = play([
+      { type: 'selectTool', tool: 'bulldozer' },
+      { type: 'toggleOrientation' },
+      { type: 'place', row: 2, col: 2 },
+      { type: 'toggleOrientation' },
+      { type: 'selectTool', tool: 'bulldozer' },
+    ]);
+    expect(s.orientation).toBe('v');
+    expect(s.placements).toHaveLength(0);
+  });
+
+  it('clear removes everything, even a placement being moved', () => {
+    const s = planReducer(
+      planReducer(placed(), { type: 'selectTool', tool: 'spark' }),
+      { type: 'clear' }
+    );
+    expect(s.placements).toEqual([]);
+    expect(s.lifted).toBeNull();
+    expect(s.tool).toBeNull();
   });
 });
 
@@ -169,24 +232,20 @@ describe('undo, clear and each tool once', () => {
   const placed = (): PlanState =>
     play([
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 6, col: 3 },
-      { type: 'tapCell', row: 6, col: 3 },
+      { type: 'place', row: 6, col: 3 },
       { type: 'selectTool', tool: 'wind' },
-      { type: 'pickWind', dir: 'E' },
       { type: 'pickWind', dir: 'E' },
     ]);
 
-  it('a placed tool cannot be picked again until undone', () => {
-    const s = planReducer(placed(), { type: 'selectTool', tool: 'spark' });
-    expect(s.tool).toBeNull();
+  it('undo removes the last placement, and its tool can be placed again', () => {
     const undone = planReducer(placed(), { type: 'undo' });
     expect(undone.placements).toEqual([{ tool: 'spark', row: 6, col: 3 }]);
     expect(slotsOf(undone)[2]).toEqual({ tool: 'wind', placed: false });
   });
 
-  it('undo cancels the preview first, then removes placements one by one', () => {
+  it('undo drops the picked tool first, then removes placements one by one', () => {
     let s = planReducer(placed(), { type: 'selectTool', tool: 'bulldozer' });
-    s = planReducer(s, { type: 'tapCell', row: 2, col: 2 });
+    s = planReducer(s, { type: 'aim', row: 2, col: 2 });
     s = planReducer(s, { type: 'undo' });
     expect(s.tool).toBeNull();
     expect(s.placements).toHaveLength(2);
@@ -205,17 +264,15 @@ describe('undo, clear and each tool once', () => {
 
 describe('Go', () => {
   it('needs at least one fire source placed', () => {
-    expect(canGo(createPlanState(DAY_ONE.loadout))).toBe(false);
+    expect(canGo(createPlanState(DEMO_DAY.loadout))).toBe(false);
     const onlyWind = play([
       { type: 'selectTool', tool: 'wind' },
-      { type: 'pickWind', dir: 'E' },
       { type: 'pickWind', dir: 'E' },
     ]);
     expect(canGo(onlyWind)).toBe(false);
     const withSpark = play([
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 1, col: 1 },
-      { type: 'tapCell', row: 1, col: 1 },
+      { type: 'place', row: 1, col: 1 },
     ]);
     expect(canGo(withSpark)).toBe(true);
   });
@@ -243,40 +300,37 @@ describe('hidden dev mode', () => {
   it('gives all five tools and starts clean', () => {
     const withSpark = play([
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 1, col: 1 },
-      { type: 'tapCell', row: 1, col: 1 },
+      { type: 'place', row: 1, col: 1 },
     ]);
     const dev = planReducer(withSpark, { type: 'toggleDev' });
     expect(dev.dev).toBe(true);
     expect(dev.placements).toEqual([]);
     expect(slotsOf(dev).map((s) => s.tool)).toEqual([...DEV_LOADOUT]);
     const back = planReducer(dev, { type: 'toggleDev' });
-    expect(slotsOf(back).map((s) => s.tool)).toEqual([...DAY_ONE.loadout]);
+    expect(slotsOf(back).map((s) => s.tool)).toEqual([...DEMO_DAY.loadout]);
   });
 
   it('can use Meteor and Rain in dev mode', () => {
     const s = play([
       { type: 'toggleDev' },
       { type: 'selectTool', tool: 'meteor' },
-      { type: 'tapCell', row: 11, col: 11 },
-      { type: 'tapCell', row: 11, col: 11 },
+      { type: 'place', row: 11, col: 11 },
     ]);
-    expect(s.placements).toEqual([{ tool: 'meteor', row: 10, col: 10 }]);
+    // The Meteor is centered on the tapped cell; the engine clips its 3x3 at the edge.
+    expect(s.placements).toEqual([{ tool: 'meteor', row: 11, col: 11 }]);
   });
 
   it('a dev run can never be turned into a submission', () => {
     const dev = play([
       { type: 'toggleDev' },
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 1, col: 1 },
-      { type: 'tapCell', row: 1, col: 1 },
+      { type: 'place', row: 1, col: 1 },
     ]);
     expect(dev.placements).toHaveLength(1);
     expect(buildSubmission(dev)).toBeNull();
     const normal = play([
       { type: 'selectTool', tool: 'spark' },
-      { type: 'tapCell', row: 1, col: 1 },
-      { type: 'tapCell', row: 1, col: 1 },
+      { type: 'place', row: 1, col: 1 },
     ]);
     expect(buildSubmission(normal)).toEqual([
       { tool: 'spark', row: 1, col: 1 },

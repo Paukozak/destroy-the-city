@@ -32,6 +32,19 @@ export default defineConfig([
     },
   },
   {
+    // Offline tools: the solver and the intended solutions. Never part of a bundle.
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
+    files: ['tools/**/*.ts', 'data/**/*.ts'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      globals: globals.node,
+      parserOptions: {
+        project: ['./tools/tsconfig.dev.json'],
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
+  {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['src/client/**/*.{ts,tsx}'],
     ignores: ['src/server/**/*.{ts,tsx}'],

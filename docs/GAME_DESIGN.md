@@ -18,7 +18,7 @@ Tone: playful, retro 90s web, pixel art. No people anywhere in the game.
 ## 2. Core loop (FIXED)
 
 1. Open the daily post. See a 12x12 city and today's mission.
-2. Place your tools on the map (tap to preview, tap again to confirm).
+2. Place your tools on the map (press, drag to aim, let go to place).
 3. Press Go. The chain reaction plays out, step by step.
 4. Get a score and mission result. See the community heatmap, your streak, and share a card.
 
@@ -88,18 +88,20 @@ Notes:
   It ignores the neighbor threshold, so it also ignites Tower, Hospital and Water tower.
   It never ignites a Depot, including the 5x5 blast of another Depot (FIXED, Q1).
 - Road, Pond, Ruins and empty ground are immune to Meteor and Bulldozer (FIXED, Q3).
+- The Meteor's shockwave works like a blast ring: it ignores neighbor thresholds, skips wet cells and
+  never ignites a Depot (FIXED, designer request, Dec 7).
 
 ## 5. Tools (names FIXED, exact effect PROPOSED)
 
 Tools are applied at tick 0 in this fixed order: Rain, Bulldozer, Wind, Meteor, Spark.
 
-| Tool      | Effect                                                                                                                                                          |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spark     | Ignites 1 chosen cell if it is flammable, dry and intact.                                                                                                       |
-| Meteor    | Instantly destroys a 2x2 area. Destroyed cells trigger their destroy effects.                                                                                   |
-| Rain      | Makes a 3x3 area wet.                                                                                                                                           |
-| Bulldozer | Turns a straight line of 3 cells into Ruins without burning. Acts as a firebreak.                                                                               |
-| Wind      | Picks one direction (N, E, S, W). Each burning cell also counts as a burning neighbor for the cell 2 tiles away in that direction. Fire can jump a 1-cell road. |
+| Tool      | Effect                                                                                                                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Spark     | Ignites 1 chosen cell if it is flammable, dry and intact.                                                                                                                                  |
+| Meteor    | Instantly destroys a 3x3 area centered on the chosen cell (clipped at the edges). Destroyed cells trigger their destroy effects, then a shockwave ignites the ring of cells at distance 2. |
+| Rain      | Makes a 3x3 area wet.                                                                                                                                                                      |
+| Bulldozer | Turns a straight line of 3 cells into Ruins without burning. Acts as a firebreak.                                                                                                          |
+| Wind      | Picks one direction (N, E, S, W). Each burning cell also counts as a burning neighbor for the cell 2 tiles away in that direction. Fire can jump a 1-cell road.                            |
 
 Each day defines a fixed loadout of 3 tool uses (FIXED: 3 per day). The loadout always includes
 at least one fire source (Spark or Meteor) so a solution exists.
@@ -107,7 +109,13 @@ at least one fire source (Spark or Meteor) so a solution exists.
 Placements (FIXED, Q4). Coordinates are (row, col), 0-based, row 0 at the top:
 
 - Spark: any cell. Ignites it directly, even a Tower or Depot, with no neighbor threshold (Q8).
-- Meteor: the chosen cell is the top-left of the 2x2. The 2x2 must fit on the board.
+- Meteor: the chosen cell is the center of the 3x3 crater. It is clipped at the board edges, like
+  Rain. The crater destroys every flammable cell in it (wet or not), counted as destroyed for score and
+  missions (unlike the Bulldozer), and the destroy effects (explosions, floods) resolve in the usual
+  order: floods first, then explosions. After that the SHOCKWAVE: the cells at distance 2 from the
+  center (the ring around the 3x3, clipped) ignite if they are dry, flammable and intact. It ignores
+  neighbor thresholds (a Tower or Hospital ignites at once), does not ignite wet cells, burning or
+  destroyed cells, or a Depot. The Meteor is a fire source for the loadout rule.
 - Rain: the chosen cell is the center of the 3x3. It is clipped at the board edges.
 - Bulldozer: the chosen cell is the start, plus an orientation `h` (goes right) or `v` (goes down).
   All 3 cells must fit on the board.
@@ -153,12 +161,18 @@ Mission types in the engine (FIXED, Q7):
   Hospital turned into Ruins does NOT survive.
 - `destroyPercent`: destroy at least X% of the buildings (integer X, 1 to 100, rounded up to
   a whole number of buildings).
+- `destroyCountAndSurvive` (added Dec 7, designer request): destroy at least N cells of one element
+  while every cell of another element survives (same meaning of "survives" as above).
+- `destroyPercentAndSurvive` (added Dec 7, designer request): destroy at least X% of the buildings
+  while every cell of a protected element survives. The percentage is taken over the buildings
+  that are NOT of the protected element (the protected ones can never be destroyed), rounded up
+  to a whole number of buildings.
 
 "Buildings" are House, Tower, Hospital, Tank, Depot and Water tower. A Tree is not a building
 (it still scores its Value). A bulldozed building still counts in the denominator of a
 percentage mission, and counts as NOT destroyed for every "destroy" mission.
 
-Live progress (FIXED): `evaluateMission` can be called on any frame. For `destroyAndSurvive` it
+Live progress (FIXED): `evaluateMission` can be called on any frame. For the missions with a protected element it
 also returns `survivorsLost`, the number of cells that had to survive and no longer hold their
 original element (destroyed or bulldozed). 0 means they are all safe so far. The client uses it to
 show the "save" part of the mission without re-implementing the rule.
@@ -232,15 +246,25 @@ How the player places tools in `src/client/game.tsx`. All of it is interface onl
 `src/shared/sim/`.
 
 - The tool bar shows the day's loadout, each tool once. A placed tool is greyed out until undone.
-- Tap a tool, then tap the board: the footprint preview appears (built with `fitPlacement` and
-  `footprint`). Tapping ANY cell of the preview confirms it. Tapping outside the preview moves it.
-  A clear Cancel button drops the preview. Tapping the selected tool again also cancels.
-- The Bulldozer has an `h` / `v` toggle that rotates the preview in place.
-- Wind has no cell: it shows four arrows. Tap one to preview it, tap the same arrow again to confirm.
-- Undo cancels the preview first, then removes the last placement. Before Go only.
+- One-tap placement (no confirm step). Pick a tool, then press the board: the footprint preview
+  (built with `fitPlacement` and `footprint`) shows while the pointer is down, and on mouse hover.
+  Dragging moves it. Letting go over the board places the tool there. Letting go outside the board
+  cancels the aim and the tool stays picked. A quick tap places immediately. A Meteor preview also
+  shows its shockwave ring (`shockwaveCells`), lighter than the crater.
+- Tapping the selected tool again, or Cancel, drops the picked tool. The Bulldozer has an `h` / `v`
+  toggle: choose the orientation before placing.
+- Choosing a tool that is already placed picks it up again, so it can be moved: it comes back to
+  where it was if the player gives up (Cancel, the same tool again, Undo, another tool).
+- Wind has no cell: it shows four arrows. Tapping an arrow places the wind immediately.
+- Undo drops the picked tool first, then removes the last placement. Before Go only.
 - Go needs at least one fire source (Spark or Meteor) placed. Using fewer than 3 tools is fine.
 - After a run, Try again KEEPS the placements so they can be adjusted. Clear removes them all.
 - Tapping a cell with no tool selected inspects it: one sentence built from `ELEMENT_RULES`.
-- Playback: one tick per step, with a Fast button and a Skip button that jumps to the result.
+- Playback: one tick per step, with a Fast button and a Skip button that jumps to the result. A
+  Meteor plays on the first step: it streaks in from above, an impact flash and a short board shake
+  (off with `prefers-reduced-motion`), a crater of ruins with a few specks of debris, then the
+  shockwave ring and the fire it lights.
+- Touch: the board uses `touch-action: none` (and no text selection or callout), so pressing and
+  dragging on it never scrolls or zooms the page.
 - Hidden dev mode: 5 quick taps on the title bar toggle a practice mode with all 5 tools. It is
   client only, never scored, and its runs can never be sent to the server.

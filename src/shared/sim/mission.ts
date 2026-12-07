@@ -30,6 +30,14 @@ export function evaluateMission(
     return total;
   };
 
+  /** Cells that must survive, and how many still hold their original element. */
+  const survival = (survive: Element) => ({
+    survivors: countWhere((e) => e === survive),
+    surviving: countWhere(
+      (e, c) => e === survive && c.element === e && c.status !== 'destroyed'
+    ),
+  });
+
   switch (mission.type) {
     case 'destroyCount': {
       const current = countWhere(
@@ -74,6 +82,40 @@ export function evaluateMission(
         current,
         target,
         passed,
+        survivorsLost: survivors - surviving,
+      };
+    }
+    case 'destroyCountAndSurvive': {
+      const current = countWhere(
+        (e, c) => e === mission.element && wasDestroyed(c)
+      );
+      const { survivors, surviving } = survival(mission.survive);
+      return {
+        type: mission.type,
+        current,
+        target: mission.count,
+        passed:
+          current >= mission.count && survivors > 0 && surviving === survivors,
+        survivorsLost: survivors - surviving,
+      };
+    }
+    case 'destroyPercentAndSurvive': {
+      // The protected element is left out of the percentage: it can never be destroyed.
+      const counts = (e: Element) =>
+        ELEMENT_RULES[e].building && e !== mission.survive;
+      const total = countWhere((e) => counts(e));
+      const current = countWhere((e, c) => counts(e) && wasDestroyed(c));
+      const target = Math.floor((mission.percent * total + 99) / 100);
+      const { survivors, surviving } = survival(mission.survive);
+      return {
+        type: mission.type,
+        current,
+        target,
+        passed:
+          total > 0 &&
+          current >= target &&
+          survivors > 0 &&
+          surviving === survivors,
         survivorsLost: survivors - surviving,
       };
     }

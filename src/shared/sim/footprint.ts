@@ -10,7 +10,7 @@ export interface Footprint {
   readonly cells: readonly number[];
   /**
    * True if the placement is geometrically valid: the anchor is on the board and a
-   * Meteor or Bulldozer shape is complete. Rain may be clipped at the edges and still fit.
+   * Bulldozer line is complete. Rain and Meteor may be clipped at the edges and still fit.
    */
   readonly fits: boolean;
 }
@@ -35,13 +35,14 @@ export function footprint(p: Placement): Footprint {
         fits: true,
       };
     }
-    case 'meteor':
-      return shape([
-        [p.row, p.col],
-        [p.row, p.col + 1],
-        [p.row + 1, p.col],
-        [p.row + 1, p.col + 1],
-      ]);
+    case 'meteor': {
+      // The 3x3 crater, centered on the tapped cell and clipped at the edges, like Rain.
+      if (!inBounds(p.row, p.col)) return { cells: [], fits: false };
+      return {
+        cells: squareAround(indexOf(p.row, p.col), 1, true),
+        fits: true,
+      };
+    }
     case 'bulldozer': {
       const step =
         p.orientation === 'h' ? ([0, 1] as const) : ([1, 0] as const);
@@ -52,6 +53,18 @@ export function footprint(p: Placement): Footprint {
       );
     }
   }
+}
+
+/**
+ * The Meteor's shockwave: the ring of cells at distance 2 from the impact cell (the cells
+ * around the 3x3 crater), clipped at the board edges, row-major. It is only a ring of cells:
+ * the engine decides which of them ignite.
+ */
+export function shockwaveCells(p: { row: number; col: number }): number[] {
+  if (!inBounds(p.row, p.col)) return [];
+  const center = indexOf(p.row, p.col);
+  const crater = new Set(squareAround(center, 1, true));
+  return squareAround(center, 2, true).filter((i) => !crater.has(i));
 }
 
 /** Tools that are placed on a cell. Wind only has a direction. */
@@ -67,7 +80,7 @@ function clamp(value: number, min: number, max: number): number {
  * returned footprint. The engine still rejects invalid placements, this never replaces that.
  * - spark: the tapped cell.
  * - rain: centered on the tapped cell (the engine clips it at the edges).
- * - meteor: the tapped cell is the top-left of the 2x2, moved up/left at the bottom/right edge.
+ * - meteor: centered on the tapped cell (the engine clips it at the edges).
  * - bulldozer: the tapped cell is the start of the line, moved back at the far edge.
  */
 export function fitPlacement(
@@ -84,11 +97,7 @@ export function fitPlacement(
     case 'rain':
       return { tool: 'rain', row: r, col: c };
     case 'meteor':
-      return {
-        tool: 'meteor',
-        row: Math.min(r, GRID_SIZE - 2),
-        col: Math.min(c, GRID_SIZE - 2),
-      };
+      return { tool: 'meteor', row: r, col: c };
     case 'bulldozer':
       return orientation === 'h'
         ? {

@@ -11,8 +11,15 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { StoredResult } from '../shared/api';
-import { getDay } from '../shared/days';
-import { evaluateMission, footprint, parseMap, simulate } from '../shared/sim';
+import { DAY_IDS, getDay } from '../shared/days';
+import type { CatalogDay } from '../shared/days';
+import {
+  evaluateMission,
+  footprint,
+  parseMap,
+  shockwaveCells,
+  simulate,
+} from '../shared/sim';
 import type {
   Cell,
   Day,
@@ -29,6 +36,7 @@ import {
   ContextRow,
   FontMissing,
   HowToPlay,
+  DayPicker,
   MissionBar,
   ResultCard,
   TitleBar,
@@ -36,6 +44,7 @@ import {
 } from './game/Panels';
 import { hasSeenHowTo, markHowToSeen } from './game/howto';
 import { SIDE_WIDTH, planLayout } from './game/layout';
+import { layoutKey, planLots } from './game/lots';
 import { cardMode, isMismatch, modeBanner, shouldSubmit } from './game/session';
 import type { Save } from './game/session';
 import { injectSprites } from './game/sprites';
@@ -50,7 +59,7 @@ import {
   slotsOf,
 } from './game/state';
 import type { TapCounter } from './game/state';
-import { coachLine, describeCell } from './game/text';
+import { coachLine, dayLabel, describeCell } from './game/text';
 import type { Coach } from './game/text';
 import type { CSSProperties } from 'react';
 
@@ -80,7 +89,7 @@ const FAST_MS = 220;
 
 /** What the server told us about this post: the day, and what this user may do with it. */
 interface Loaded {
-  readonly day: Day;
+  readonly day: CatalogDay;
   readonly canScore: boolean;
   readonly result: StoredResult | null;
 }
@@ -106,14 +115,18 @@ function storedRun(day: Day, result: StoredResult | null): Run | null {
   return replay.ok ? { frames: replay.frames, stats: replay.stats } : null;
 }
 
-const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
-  const { startCells: START_CELLS, startElements: START_ELEMENTS } =
-    useDayBoard(DAY);
+const Game = ({ day: postDay, canScore, result: firstResult }: Loaded) => {
   const [plan, dispatch] = useReducer(
     planReducer,
-    DAY.loadout,
+    postDay.loadout,
     createPlanState
   );
+  // Dev mode only: a catalog day picked to practice. It is never scored or submitted.
+  const [devDayId, setDevDayId] = useState<string | null>(null);
+  const DAY: CatalogDay =
+    plan.dev && devDayId !== null ? (getDay(devDayId) ?? postDay) : postDay;
+  const { startCells: START_CELLS, startElements: START_ELEMENTS } =
+    useDayBoard(DAY);
   // The scored result, once there is one. From then on every run is practice.
   const [result, setResult] = useState<StoredResult | null>(firstResult);
   // A player who already played opens on their result, with the board as it ended.
@@ -172,6 +185,11 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
     () => new Set(preview ? footprint(preview).cells : []),
     [preview]
   );
+  // The Meteor also lights a ring around its crater: show it, lighter than the crater itself.
+  const previewRing = useMemo(
+    () => new Set(preview?.tool === 'meteor' ? shockwaveCells(preview) : []),
+    [preview]
+  );
   const placedCells = useMemo(
     () => new Set(plan.placements.flatMap((p) => footprint(p).cells)),
     [plan.placements]
@@ -190,23 +208,20 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
   const frame = run?.frames[frameIdx];
   const cells: readonly Cell[] = !planning && frame ? frame.cells : START_CELLS;
   const progress = evaluateMission(DAY.mission, START_ELEMENTS, cells);
+  const lotsKey = layoutKey(START_CELLS);
+  const lots = useMemo(() => planLots(lotsKey), [lotsKey]);
 
   const placedWind = plan.placements.find((p) => p.tool === 'wind');
-  const wind: WindArrow | null = planning
-    ? preview?.tool === 'wind'
-      ? { dir: preview.dir, kind: 'preview' }
-      : placedWind?.tool === 'wind'
-        ? { dir: placedWind.dir, kind: 'placed' }
-        : null
-    : placedWind?.tool === 'wind'
+  const wind: WindArrow | null =
+    placedWind?.tool === 'wind'
       ? { dir: placedWind.dir, kind: 'placed' }
       : null;
 
+  // With a cell tool picked the board aims and places by itself (see Board). Any other tap on
+  // a cell just inspects it.
+  const aiming = planning && plan.tool !== null && plan.tool !== 'wind';
   const onCellTap = (row: number, col: number) => {
-    if (planning && plan.tool !== null) {
-      dispatch({ type: 'tapCell', row, col });
-      return;
-    }
+    if (planning && plan.tool !== null) return;
     const index = row * 12 + col;
     setInspected((prev) => (prev === index ? null : index));
   };
@@ -298,6 +313,11 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
     setPhase('result');
   };
 
+  const onPickDevDay = (id: string) => {
+    setDevDayId(id);
+    backToPlan(true);
+  };
+
   const onTitleTap = () => {
     const { counter, triggered } = registerTap(taps.current, Date.now());
     taps.current = counter;
@@ -310,7 +330,9 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
   const info = (): Coach => {
     if (!planning) {
       if (inspected !== null && cells[inspected]) {
-        return { title: describeCell(cells[inspected]) };
+        return {
+          title: describeCell(cells[inspected], lots[inspected] ?? null),
+        };
       }
       return {
         title:
@@ -320,13 +342,16 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
       };
     }
     if (plan.tool === null && inspected !== null && cells[inspected]) {
-      return { title: describeCell(cells[inspected]) };
+      return {
+        title: describeCell(cells[inspected], lots[inspected] ?? null),
+      };
     }
     return coachLine({
       tool: plan.tool,
       previewing: preview !== null,
       placedCount: plan.placements.length,
       canGo: canGo(plan),
+      hint: DAY.hint,
     });
   };
   const coach = info();
@@ -359,6 +384,16 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
         {plan.dev && (
           <div className="devbar">DEV MODE: ALL TOOLS. NOT SCORED.</div>
         )}
+        {plan.dev && (
+          <DayPicker
+            days={DAY_IDS.map((id) => ({
+              id,
+              title: getDay(id)?.title ?? id,
+            }))}
+            selected={DAY.id}
+            onPick={onPickDevDay}
+          />
+        )}
         {banner !== null && <div className="notebar">{banner}</div>}
         <div className="layout">
           <div className="stage board-wrap">
@@ -367,6 +402,19 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
               events={planning ? null : (frame?.events ?? null)}
               tick={frameIdx}
               preview={previewCells}
+              previewRing={previewRing}
+              aiming={aiming}
+              onAim={(cell) =>
+                dispatch(
+                  cell === null
+                    ? { type: 'aimOff' }
+                    : { type: 'aim', row: cell.row, col: cell.col }
+                )
+              }
+              onPlace={(row, col) => {
+                setInspected(null);
+                dispatch({ type: 'place', row, col });
+              }}
               placed={planning ? placedCells : new Set()}
               markers={planning ? markers : new Map()}
               inspected={inspected}
@@ -392,7 +440,11 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
             )}
           </div>
           <div className="side">
-            <MissionBar mission={DAY.mission} progress={progress} />
+            <MissionBar
+              mission={DAY.mission}
+              progress={progress}
+              label={dayLabel(DAY.id, DAY.title)}
+            />
             <div className="info">
               <div className="coach">{coach.title}</div>
               {coach.detail !== undefined && (
@@ -409,7 +461,6 @@ const Game = ({ day: DAY, canScore, result: firstResult }: Loaded) => {
               <ContextRow
                 tool={plan.tool}
                 orientation={plan.orientation}
-                windDir={plan.windDir}
                 onCancel={() => dispatch({ type: 'cancel' })}
                 onToggleOrientation={() =>
                   dispatch({ type: 'toggleOrientation' })

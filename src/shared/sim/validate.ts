@@ -1,6 +1,7 @@
 import {
   DIRECTIONS,
   FIRE_SOURCES,
+  ELEMENT_RULES,
   FLAMMABLE_ELEMENTS,
   TOOL_KINDS,
 } from './elements';
@@ -95,6 +96,52 @@ function validateMission(
         errors.push('mission: the map has no buildings');
       break;
     }
+    case 'destroyCountAndSurvive': {
+      for (const key of ['element', 'survive'] as const) {
+        if (!isFlammableName(mission[key])) {
+          errors.push(
+            `mission: ${key} "${String(mission[key])}" is not a destroyable element`
+          );
+        } else if (starting(elements, mission[key]) < 1) {
+          errors.push(`mission: ${key} ${mission[key]} but the map has none`);
+        }
+      }
+      if (mission.element === mission.survive) {
+        errors.push('mission: element and survive must be different elements');
+      }
+      const available = starting(elements, mission.element);
+      if (!isInt(mission.count) || mission.count < 1) {
+        errors.push('mission: count must be an integer of at least 1');
+      } else if (mission.count > available) {
+        errors.push(
+          `mission: asks to destroy ${mission.count} ${mission.element} but the map has ${available}`
+        );
+      }
+      break;
+    }
+    case 'destroyPercentAndSurvive': {
+      if (
+        !isInt(mission.percent) ||
+        mission.percent < 1 ||
+        mission.percent > 100
+      ) {
+        errors.push('mission: percent must be an integer from 1 to 100');
+      }
+      if (!isFlammableName(mission.survive)) {
+        errors.push(
+          `mission: survive "${String(mission.survive)}" is not a destroyable element`
+        );
+      } else if (starting(elements, mission.survive) < 1) {
+        errors.push(`mission: survive ${mission.survive} but the map has none`);
+      }
+      const others = elements.filter(
+        (e) => ELEMENT_RULES[e].building && e !== mission.survive
+      ).length;
+      if (others < 1) {
+        errors.push('mission: the map has no buildings besides the survivors');
+      }
+      break;
+    }
     default:
       errors.push(
         `mission: unknown type "${String((raw as { type?: unknown }).type)}"`
@@ -182,11 +229,6 @@ export function validatePlacements(day: Day, placements: unknown): string[] {
     if (!inBounds(row, col)) {
       errors.push(`${label}: (${row}, ${col}) is outside the board`);
       return;
-    }
-    if (kind === 'meteor' && !footprint({ tool: 'meteor', row, col }).fits) {
-      errors.push(
-        `${label}: the 2x2 meteor at (${row}, ${col}) does not fit on the board`
-      );
     }
     if (kind === 'bulldozer') {
       const orientation = p['orientation'];

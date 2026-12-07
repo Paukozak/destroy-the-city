@@ -556,39 +556,280 @@ export function findLanes(
   );
 }
 
-export interface CarPlan {
-  readonly lane: Lane;
-  /** 0..2, which car sprite. */
-  readonly kind: number;
-  /** Fraction of a full trip to start ahead, so cars on one lane stay spaced out. */
-  readonly phase: number;
-  /** Seconds for a whole trip along the lane. */
-  readonly seconds: number;
+type Step = readonly [number, number];
+
+/** Heading of each move as [row, col]; the sprite faces up, so up is 0 degrees. */
+const HEADINGS: readonly { step: Step; angle: number }[] = [
+  { step: [-1, 0], angle: 0 },
+  { step: [0, 1], angle: 90 },
+  { step: [1, 0], angle: 180 },
+  { step: [0, -1], angle: 270 },
+];
+
+/** A road from one edge of the board to another, cell by cell. */
+export type Route = readonly Step[];
+
+/** The edge directions a border cell looks out of (a corner has two). */
+function outwardSteps(row: number, col: number, size: number): Step[] {
+  const out: Step[] = [];
+  if (row === 0) out.push([-1, 0]);
+  if (col === size - 1) out.push([0, 1]);
+  if (row === size - 1) out.push([1, 0]);
+  if (col === 0) out.push([0, -1]);
+  return out;
+}
+
+/** Shortest road path between two cells (fixed neighbor order, so it never varies), or null. */
+function roadPath(
+  isRoad: (row: number, col: number) => boolean,
+  size: number,
+  from: Step,
+  to: Step
+): Step[] | null {
+  const key = (r: number, c: number) => r * size + c;
+  const prev = new Map<number, number>([[key(from[0], from[1]), -1]]);
+  const queue: Step[] = [from];
+  for (let q = 0; q < queue.length; q++) {
+    const [r, c] = queue[q] as Step;
+    if (r === to[0] && c === to[1]) {
+      const path: Step[] = [];
+      let k = key(r, c);
+      while (k !== -1) {
+        path.push([Math.floor(k / size), k % size]);
+        k = prev.get(k) ?? -1;
+      }
+      return path.reverse();
+    }
+    for (const { step } of HEADINGS) {
+      const nr = r + step[0];
+      const nc = c + step[1];
+      if (nr < 0 || nc < 0 || nr >= size || nc >= size) continue;
+      if (!isRoad(nr, nc) || prev.has(key(nr, nc))) continue;
+      prev.set(key(nr, nc), key(r, c));
+      queue.push([nr, nc]);
+    }
+  }
+  return null;
 }
 
 /**
- * Up to `count` cars spread over the longest lanes (at most one lane each until every
- * lane has a car, then they share). Cars on the same lane go the same way at the same
- * speed with even spacing, so they never overlap.
+ * Roads that cross the whole board: they start at a street that meets the edge and end at
+ * another one, turning at junctions if they have to. Cars drive these end to end, so a car
+ * that comes in leaves by the other side (it never vanishes halfway). Cross-board routes
+ * first, then longest, at most `max` routes and no two share a door.
  */
-export function planCars(lanes: readonly Lane[], count = 3): CarPlan[] {
-  if (lanes.length === 0) return [];
-  const used = Math.min(count, lanes.length);
-  const perLane = new Map<number, number>();
-  for (let i = 0; i < count; i++) {
-    const idx = i % used;
-    perLane.set(idx, (perLane.get(idx) ?? 0) + 1);
-  }
-  const plans: CarPlan[] = [];
-  let kind = 0;
-  for (const [idx, n] of perLane) {
-    const lane = lanes[idx];
-    if (!lane) continue;
-    // About one cell every 1.1 s: calm.
-    const seconds = (lane.length + 1) * 1.1;
-    for (let j = 0; j < n; j++) {
-      plans.push({ lane, kind: kind++ % 3, phase: j / n, seconds });
+export function findRoutes(
+  isRoad: (row: number, col: number) => boolean,
+  size: number,
+  max = 2
+): Route[] {
+  // A door is a road cell on the border with the street running straight inward from it.
+  const doors: { cell: Step; out: Step }[] = [];
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (!isRoad(r, c)) continue;
+      for (const out of outwardSteps(r, c, size)) {
+        if (isRoad(r - out[0], c - out[1])) doors.push({ cell: [r, c], out });
+      }
     }
   }
-  return plans;
+  const found: { route: Route; opposite: boolean }[] = [];
+  for (let i = 0; i < doors.length; i++) {
+    for (let j = i + 1; j < doors.length; j++) {
+      const a = doors[i] as (typeof doors)[number];
+      const b = doors[j] as (typeof doors)[number];
+      if (a.cell[0] === b.cell[0] && a.cell[1] === b.cell[1]) continue;
+      const path = roadPath(isRoad, size, a.cell, b.cell);
+      if (path === null || path.length < 3) continue;
+      // The first and last moves must be the straight ones through the doors.
+      const second = path[1] as Step;
+      const beforeLast = path[path.length - 2] as Step;
+      if (
+        second[0] !== a.cell[0] - a.out[0] ||
+        second[1] !== a.cell[1] - a.out[1]
+      )
+        continue;
+      if (
+        beforeLast[0] !== b.cell[0] - b.out[0] ||
+        beforeLast[1] !== b.cell[1] - b.out[1]
+      )
+        continue;
+      found.push({
+        route: path,
+        opposite: a.out[0] === -b.out[0] && a.out[1] === -b.out[1],
+      });
+    }
+  }
+  found.sort(
+    (x, y) =>
+      Number(y.opposite) - Number(x.opposite) ||
+      y.route.length - x.route.length ||
+      (x.route[0] as Step)[0] - (y.route[0] as Step)[0] ||
+      (x.route[0] as Step)[1] - (y.route[0] as Step)[1]
+  );
+  const chosen: Route[] = [];
+  const usedDoors = new Set<number>();
+  for (const { route } of found) {
+    const first = route[0] as Step;
+    const end = route[route.length - 1] as Step;
+    const a = first[0] * size + first[1];
+    const b = end[0] * size + end[1];
+    if (usedDoors.has(a) || usedDoors.has(b)) continue;
+    usedDoors.add(a);
+    usedDoors.add(b);
+    chosen.push(route);
+    if (chosen.length >= max) break;
+  }
+  return chosen;
+}
+
+/**
+ * The same trip by another way: a road path between the same two doors that avoids the
+ * middle of `route` (not the cells next to its two straight stubs, a junction sits there) (a ring street has two sides). Null when there is no other way, so a
+ * plain street keeps both directions on itself.
+ */
+export function alternativeRoute(
+  isRoad: (row: number, col: number) => boolean,
+  size: number,
+  route: Route
+): Route | null {
+  if (route.length < 7) return null;
+  const blocked = new Set<number>();
+  for (let i = 3; i < route.length - 3; i++) {
+    const [r, c] = route[i] as Step;
+    blocked.add(r * size + c);
+  }
+  const first = route[0] as Step;
+  const last = route[route.length - 1] as Step;
+  const alt = roadPath(
+    (r, c) => isRoad(r, c) && !blocked.has(r * size + c),
+    size,
+    first,
+    last
+  );
+  if (alt === null) return null;
+  const same = (a: Step, b: Step) => a[0] === b[0] && a[1] === b[1];
+  // It has to leave and arrive through the same straight bits of street.
+  if (!same(alt[1] as Step, route[1] as Step)) return null;
+  if (!same(alt[alt.length - 2] as Step, route[route.length - 2] as Step))
+    return null;
+  return alt;
+}
+
+type Heading = (typeof HEADINGS)[number];
+
+function headingOf(from: Step, to: Step): Heading {
+  return (
+    HEADINGS.find(
+      (h) =>
+        h.step[0] === Math.sign(to[0] - from[0]) &&
+        h.step[1] === Math.sign(to[1] - from[1])
+    ) ?? (HEADINGS[0] as Heading)
+  );
+}
+
+/**
+ * CSS keyframes for driving a route from just outside its first door to just outside its
+ * last one. Only the corners are listed; a turn is a quick rotation on the spot. Positions
+ * are in cells (the CSS multiplies them by `--cell`), the angle is unwrapped so the car
+ * always turns the short way.
+ */
+export function routeKeyframes(name: string, route: Route): string {
+  const first = route[0] as Step;
+  const last = route[route.length - 1] as Step;
+  let heading = headingOf(first, route[1] as Step);
+  const lead = heading.step;
+  const tail = headingOf(route[route.length - 2] as Step, last).step;
+  // Waypoints: start outside, every cell where the heading changes, end outside.
+  const points: Step[] = [[first[0] - lead[0], first[1] - lead[1]], first];
+  for (let i = 1; i < route.length - 1; i++) {
+    const a = headingOf(route[i - 1] as Step, route[i] as Step);
+    const b = headingOf(route[i] as Step, route[i + 1] as Step);
+    if (a !== b) points.push(route[i] as Step);
+  }
+  points.push(last, [last[0] + tail[0], last[1] + tail[1]]);
+  const total = route.length + 1;
+  let angle = heading.angle;
+  let travelled = 0;
+  const frame = (pct: number, p: Step, a: number) =>
+    `${pct.toFixed(3)}%{transform:translate(calc(var(--cell) * ${p[1]}),calc(var(--cell) * ${p[0]})) rotate(${a}deg)}`;
+  const frames: string[] = [frame(0, points[0] as Step, angle)];
+  for (let k = 1; k < points.length; k++) {
+    const from = points[k - 1] as Step;
+    const to = points[k] as Step;
+    travelled += Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]);
+    const pct = (travelled / total) * 100;
+    frames.push(frame(pct, to, angle));
+    const after = points[k + 1];
+    if (after !== undefined) {
+      const turn = headingOf(to, after);
+      if (turn !== heading) {
+        const cross =
+          heading.step[0] * turn.step[1] - heading.step[1] * turn.step[0];
+        angle -= cross * 90;
+        heading = turn;
+        frames.push(frame(Math.min(pct + 0.02, 100), to, angle));
+      }
+    }
+  }
+  return `@keyframes ${name}{${frames.join('')}}`;
+}
+
+export interface CarTrip {
+  /** Name of the keyframes this car follows. */
+  readonly name: string;
+  /** 0..2, which car sprite. */
+  readonly kind: number;
+  /** Fraction of a full trip to start ahead, so cars on one route stay spaced out. */
+  readonly phase: number;
+  /** Seconds for a whole trip. */
+  readonly seconds: number;
+}
+
+export interface CarPlan {
+  /** All the @keyframes the cars need, one per route and way of travel. */
+  readonly css: string;
+  readonly cars: readonly CarTrip[];
+}
+
+/**
+ * Up to `count` cars on the roads that cross the board. Cars on one route and way go at
+ * the same speed with even spacing, so they never overlap; each way of a route has its own
+ * keyframes (the lane side, for right-hand traffic, is done in the CSS).
+ */
+export function planCars(
+  isRoad: (row: number, col: number) => boolean,
+  size: number,
+  count = 5
+): CarPlan {
+  const routes = findRoutes(isRoad, size);
+  if (routes.length === 0) return { css: '', cars: [] };
+  // Alternate ways: route 0 one way, then back (round the other side of a ring street if
+  // there is one), then route 1 the same.
+  const ways = routes.flatMap((route, i) => [
+    { name: `trip-${i}-a`, route },
+    {
+      name: `trip-${i}-b`,
+      route: [...(alternativeRoute(isRoad, size, route) ?? route)].reverse(),
+    },
+  ]);
+  const used = Math.min(count, ways.length);
+  const perWay: number[] = Array.from({ length: used }, () => 0);
+  for (let i = 0; i < count; i++) {
+    perWay[i % used] = (perWay[i % used] ?? 0) + 1;
+  }
+  const cars: CarTrip[] = [];
+  const css: string[] = [];
+  let kind = 0;
+  perWay.forEach((n, w) => {
+    const way = ways[w];
+    if (way === undefined) return;
+    css.push(routeKeyframes(way.name, way.route));
+    // About one cell every 1.1 s: calm.
+    const seconds = (way.route.length + 1) * 1.1;
+    for (let j = 0; j < n; j++) {
+      cars.push({ name: way.name, kind: kind++ % 3, phase: j / n, seconds });
+    }
+  });
+  return { css: css.join(''), cars };
 }

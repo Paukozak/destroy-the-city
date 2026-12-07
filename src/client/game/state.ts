@@ -2,7 +2,7 @@
 // Pure and DOM free so it can be tested. It only decides what the player is doing: every
 // rule (what a tool covers, what a run does) lives in src/shared/sim.
 
-import { FIRE_SOURCES, fitPlacement, footprint } from '../../shared/sim';
+import { FIRE_SOURCES, fitPlacement } from '../../shared/sim';
 import type {
   Direction,
   Orientation,
@@ -31,11 +31,17 @@ export interface PlanState {
   readonly placements: readonly Placement[];
   /** The picked tool, or null when the player is just looking around. */
   readonly tool: ToolKind | null;
-  /** Last tapped cell for a cell tool. The preview is derived from it. */
+  /**
+   * The cell the pointer is aiming at (hover, or a finger that is down) for a cell tool. The
+   * preview is derived from it. Null when nothing is aimed: the finger is up or off the board.
+   */
   readonly target: Target | null;
-  /** Previewed wind direction. */
-  readonly windDir: Direction | null;
   readonly orientation: Orientation;
+  /**
+   * A placement the player picked up to move it. It is back in `placements` if they give up
+   * (cancel, undo, pick another tool), and gone for good once the tool is placed again.
+   */
+  readonly lifted: Placement | null;
 }
 
 export function createPlanState(baseLoadout: readonly ToolKind[]): PlanState {
@@ -45,14 +51,23 @@ export function createPlanState(baseLoadout: readonly ToolKind[]): PlanState {
     placements: [],
     tool: null,
     target: null,
-    windDir: null,
     orientation: 'h',
+    lifted: null,
   };
 }
 
+/**
+ * One-tap placement. There is no "confirm" step:
+ * - `aim`: the pointer is over a cell (hover) or a finger is down on it or dragging. Shows the
+ *   preview. `aimOff` hides it (the pointer left the board, or the finger was lifted outside).
+ * - `place`: the pointer was released over a cell. The tool is placed there, at once.
+ * - `pickWind`: a tap on a wind arrow places the wind at once.
+ */
 export type PlanAction =
   | { type: 'selectTool'; tool: ToolKind }
-  | { type: 'tapCell'; row: number; col: number }
+  | { type: 'aim'; row: number; col: number }
+  | { type: 'aimOff' }
+  | { type: 'place'; row: number; col: number }
   | { type: 'pickWind'; dir: Direction }
   | { type: 'toggleOrientation' }
   | { type: 'cancel' }
@@ -68,7 +83,7 @@ function usedCount(s: PlanState, tool: ToolKind): number {
   return s.placements.filter((p) => p.tool === tool).length;
 }
 
-/** One slot per loadout entry, in order. A slot is placed once its tool was confirmed. */
+/** One slot per loadout entry, in order. A slot is placed once its tool was placed. */
 export function slotsOf(s: PlanState): { tool: ToolKind; placed: boolean }[] {
   const seen = new Map<ToolKind, number>();
   return loadoutOf(s).map((tool) => {
@@ -78,13 +93,9 @@ export function slotsOf(s: PlanState): { tool: ToolKind; placed: boolean }[] {
   });
 }
 
-/** The placement being previewed, or null. Wind previews as soon as a direction is picked. */
+/** The placement being aimed at, or null. Wind has no aim: it is placed by its arrows. */
 export function previewOf(s: PlanState): Placement | null {
-  if (s.tool === null) return null;
-  if (s.tool === 'wind') {
-    return s.windDir === null ? null : { tool: 'wind', dir: s.windDir };
-  }
-  if (s.target === null) return null;
+  if (s.tool === null || s.tool === 'wind' || s.target === null) return null;
   return fitPlacement(s.tool, s.target.row, s.target.col, s.orientation);
 }
 
@@ -101,52 +112,76 @@ export function buildSubmission(s: PlanState): Placement[] | null {
   return s.dev ? null : [...s.placements];
 }
 
+/** Drops the picked tool. A placement that was picked up to be moved goes back where it was. */
 function cancelled(s: PlanState): PlanState {
-  return { ...s, tool: null, target: null, windDir: null };
+  return {
+    ...s,
+    placements: s.lifted === null ? s.placements : [...s.placements, s.lifted],
+    lifted: null,
+    tool: null,
+    target: null,
+  };
 }
 
-function confirmed(s: PlanState, placement: Placement): PlanState {
-  return { ...cancelled(s), placements: [...s.placements, placement] };
+function placed(s: PlanState, placement: Placement): PlanState {
+  return {
+    ...s,
+    placements: [...s.placements, placement],
+    lifted: null,
+    tool: null,
+    target: null,
+  };
 }
 
 export function planReducer(s: PlanState, action: PlanAction): PlanState {
   switch (action.type) {
     case 'selectTool': {
       if (s.tool === action.tool) return cancelled(s);
-      const free = slotsOf(s).some(
+      // Another tool was picked up or picked: let go of it first.
+      const base = s.tool === null ? s : cancelled(s);
+      const free = slotsOf(base).some(
         (slot) => slot.tool === action.tool && !slot.placed
       );
-      if (!free) return s;
-      return { ...s, tool: action.tool, target: null, windDir: null };
+      if (free) return { ...base, tool: action.tool, target: null };
+      // Already placed: pick it up again, so it can be moved.
+      const at = base.placements.findLastIndex((p) => p.tool === action.tool);
+      const old = base.placements[at];
+      if (old === undefined) return base;
+      return {
+        ...base,
+        placements: base.placements.filter((_, i) => i !== at),
+        lifted: old,
+        tool: action.tool,
+        target: null,
+        orientation:
+          old.tool === 'bulldozer' ? old.orientation : base.orientation,
+      };
     }
-    case 'tapCell': {
+    case 'aim':
       if (s.tool === null || s.tool === 'wind') return s;
-      const current = previewOf(s);
-      const index = action.row * 12 + action.col;
-      // Tapping any cell of the preview confirms it. Anywhere else moves the preview.
-      if (current !== null && footprint(current).cells.includes(index)) {
-        return confirmed(s, current);
-      }
       return { ...s, target: { row: action.row, col: action.col } };
+    case 'aimOff':
+      return s.target === null ? s : { ...s, target: null };
+    case 'place': {
+      if (s.tool === null || s.tool === 'wind') return s;
+      return placed(
+        s,
+        fitPlacement(s.tool, action.row, action.col, s.orientation)
+      );
     }
-    case 'pickWind': {
+    case 'pickWind':
       if (s.tool !== 'wind') return s;
-      // Tap an arrow to preview it, tap the same arrow again to confirm.
-      if (s.windDir === action.dir) {
-        return confirmed(s, { tool: 'wind', dir: action.dir });
-      }
-      return { ...s, windDir: action.dir };
-    }
+      return placed(s, { tool: 'wind', dir: action.dir });
     case 'toggleOrientation':
       return { ...s, orientation: s.orientation === 'h' ? 'v' : 'h' };
     case 'cancel':
       return cancelled(s);
     case 'undo':
-      // Cancel the picked tool or preview first, then remove the last placement.
+      // Let go of the picked tool first, then remove the last placement.
       if (s.tool !== null) return cancelled(s);
       return { ...s, placements: s.placements.slice(0, -1) };
     case 'clear':
-      return { ...cancelled(s), placements: [] };
+      return { ...s, placements: [], lifted: null, tool: null, target: null };
     case 'toggleDev':
       return { ...createPlanState(s.baseLoadout), dev: !s.dev };
   }

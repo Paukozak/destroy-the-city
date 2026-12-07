@@ -176,9 +176,21 @@ describe('validatePlacements', () => {
     }
   });
 
-  it('rejects a meteor whose 2x2 does not fit', () => {
-    expect(validatePlacements(day, [meteor(11, 0)])).toHaveLength(1);
-    expect(validatePlacements(day, [meteor(0, 11)])).toHaveLength(1);
+  it('accepts a meteor at any cell of the board (its 3x3 is clipped)', () => {
+    for (const [r, c] of [
+      [0, 0],
+      [11, 0],
+      [0, 11],
+      [11, 11],
+      [5, 5],
+    ] as const) {
+      expect(validatePlacements(day, [meteor(r, c)])).toEqual([]);
+    }
+  });
+
+  it('rejects a meteor whose cell is off the board', () => {
+    expect(validatePlacements(day, [meteor(12, 0)])).toHaveLength(1);
+    expect(validatePlacements(day, [meteor(0, -1)])).toHaveLength(1);
   });
 
   it('rejects a bulldozer line that does not fit, or without orientation', () => {
@@ -218,11 +230,9 @@ describe('validatePlacements', () => {
 describe('simulate with invalid input', () => {
   it('returns errors and runs nothing', () => {
     const day = goodDay({ type: 'destroyPercent', percent: 50 });
-    expect(simulate(day, [meteor(11, 11)])).toEqual({
+    expect(simulate(day, [meteor(12, 12)])).toEqual({
       ok: false,
-      errors: [
-        'placement 0: the 2x2 meteor at (11, 11) does not fit on the board',
-      ],
+      errors: ['placement 0: (12, 12) is outside the board'],
     });
   });
 

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DAYS, DAY_IDS } from '../../shared/days';
+import { parseMap } from '../../shared/sim';
 import {
   GROUND_SPRITES,
   ROAD_E,
@@ -6,13 +8,16 @@ import {
   ROAD_S,
   ROAD_W,
   allRoadTiles,
+  alternativeRoute,
   findLanes,
+  findRoutes,
   groundSprite,
   hashCell,
   planCars,
   roadMask,
   roadRows,
   roadTileName,
+  routeKeyframes,
   NOTCH_NE,
   NOTCH_SW,
   allWaterTiles,
@@ -192,22 +197,72 @@ describe('cars', () => {
     expect(lanes).toHaveLength(2);
   });
 
-  it('plans up to 3 cars, spaced out on a shared lane', () => {
-    const lanes = findLanes(grid(['.=.', '.=.', '.=.', '.=.', '.=.']), 5, 3);
-    const plans = planCars(lanes);
-    expect(plans).toHaveLength(3);
-    const phases = plans.map((p) => p.phase).sort();
-    expect(phases).toEqual([0, 1 / 3, 2 / 3]);
-    expect(new Set(plans.map((p) => p.seconds)).size).toBe(1);
+  it('plans cars that cross the board edge to edge, spaced out on a shared route', () => {
+    const rows = ['.=.', '.=.', '.=.', '.=.', '.=.'];
+    const plan = planCars(grid(rows), 5, 3);
+    expect(plan.cars).toHaveLength(3);
+    // Two ways on the route: 2 cars one way (half a trip apart), 1 the other.
+    const phases = plan.cars.map((c) => c.phase).sort();
+    expect(phases).toEqual([0, 0, 0.5]);
+    expect(new Set(plan.cars.map((c) => c.name)).size).toBe(2);
   });
 
-  it('plans nothing when there is no straight road', () => {
-    expect(planCars([])).toEqual([]);
+  it('routes go from one edge to another and turn at corners', () => {
+    // An L: enters at the left edge, turns down at column 3 and leaves at the bottom.
+    const rows = ['....', '===.', '..=.', '..=.'];
+    const routes = findRoutes(grid(rows), 4);
+    expect(routes).toHaveLength(1);
+    const route = routes[0] ?? [];
+    expect(route[0]).toEqual([1, 0]);
+    expect(route[route.length - 1]).toEqual([3, 2]);
+    for (const [r, c] of route) expect(rows[r]?.charAt(c)).toBe('=');
+    const css = routeKeyframes('t', route);
+    // Starts one cell outside the left edge, ends one cell outside the bottom edge.
+    expect(css).toContain(
+      'translate(calc(var(--cell) * -1),calc(var(--cell) * 1)) rotate(90deg)'
+    );
+    expect(css).toContain(
+      'translate(calc(var(--cell) * 2),calc(var(--cell) * 4)) rotate(180deg)'
+    );
+    expect(css.startsWith('@keyframes t{0.000%')).toBe(true);
+  });
+
+  it('drives a street that is cut short by a junction all the way through it', () => {
+    const rows = ['..=...', '..=...', '.====.', '.=..=.', '.====.', '..=...'];
+    const routes = findRoutes(grid(rows), 6);
+    expect(routes).toHaveLength(1);
+    const route = routes[0] ?? [];
+    expect(route[0]).toEqual([0, 2]);
+    expect(route[route.length - 1]).toEqual([5, 2]);
+  });
+
+  it('sends the way back round the other side of a ring street', () => {
+    const rows = ['..=...', '..=...', '.====.', '.=..=.', '.====.', '..=...'];
+    const is = grid(rows);
+    const route = findRoutes(is, 6)[0] ?? [];
+    const other = alternativeRoute(is, 6, route);
+    expect(other).not.toBeNull();
+    const cols = (r: readonly (readonly [number, number])[]) =>
+      new Set(r.map(([, c]) => c));
+    // One way runs down column 1, the other down column 4.
+    expect(cols(route).has(1) !== cols(other ?? []).has(1)).toBe(true);
+    expect(cols(route).has(4) !== cols(other ?? []).has(4)).toBe(true);
+    // A plain street has no other way.
+    const plain = grid(['.=.', '.=.', '.=.', '.=.', '.=.']);
+    expect(
+      alternativeRoute(plain, 5, findRoutes(plain, 5)[0] ?? [])
+    ).toBeNull();
+  });
+
+  it('plans no cars on a closed ring or without roads', () => {
+    expect(planCars(grid(['....', '....']), 4).cars).toEqual([]);
+    const ring = ['....', '.==.', '.==.', '....'];
+    expect(planCars(grid(ring), 4)).toEqual({ css: '', cars: [] });
   });
 
   it('is deterministic', () => {
-    const lanes = findLanes(grid(['.=.', '.=.', '.=.']), 3, 3);
-    expect(planCars(lanes)).toEqual(planCars(lanes));
+    const is = grid(['.=.', '.=.', '.=.']);
+    expect(planCars(is, 3)).toEqual(planCars(is, 3));
   });
 });
 
@@ -288,5 +343,29 @@ describe('water', () => {
     expect(tiles.water0_0).toBeDefined();
     expect(tiles.water15_0).toBeDefined();
     expect(tiles.water15_15).toBeDefined();
+  });
+});
+
+describe('cars on the catalog days', () => {
+  it('every day has cars, each driving edge to edge over road cells only', () => {
+    for (const id of DAY_IDS) {
+      const parsed = parseMap(
+        (DAYS[id] as NonNullable<(typeof DAYS)[string]>).map
+      );
+      if (!('elements' in parsed)) throw new Error('bad map');
+      const isRoad = (r: number, c: number) =>
+        parsed.elements[r * 12 + c] === 'road';
+      const routes = findRoutes(isRoad, 12);
+      expect(routes.length, id).toBeGreaterThan(0);
+      for (const route of routes) {
+        const first = route[0] as readonly [number, number];
+        const last = route[route.length - 1] as readonly [number, number];
+        const onEdge = (p: readonly [number, number]) =>
+          p[0] === 0 || p[1] === 0 || p[0] === 11 || p[1] === 11;
+        expect(onEdge(first) && onEdge(last), id).toBe(true);
+        for (const [r, c] of route) expect(isRoad(r, c), id).toBe(true);
+      }
+      expect(planCars(isRoad, 12).cars.length, id).toBe(5);
+    }
   });
 });

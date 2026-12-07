@@ -51,5 +51,10 @@ describe('how to play', () => {
     expect(HOW_TO_STEPS[0]).toBe(
       'FIRE SPREADS TO NEIGHBORS. TREES AND HOUSES BURN.'
     );
+    // One tap places: the last step says so, and never mentions a confirm tap.
+    expect(HOW_TO_STEPS[2]).toContain('LET GO TO PLACE IT');
+    expect(HOW_TO_STEPS.join(' ')).not.toMatch(/AGAIN|CONFIRM/);
+    for (const step of HOW_TO_STEPS)
+      expect(step.length).toBeLessThanOrEqual(72);
   });
 });

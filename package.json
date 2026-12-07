@@ -9,11 +9,13 @@
     "deploy": "npm run test:types && npm run lint && devvit upload",
     "dev": "devvit playtest",
     "launch": "npm run deploy && devvit publish",
-    "lint": "eslint 'src/**/*.{ts,tsx}'",
+    "lint": "eslint \"src/**/*.{ts,tsx}\" \"tools/**/*.ts\" \"data/**/*.ts\"",
     "login": "devvit login",
     "prettier": "prettier --write .",
     "test:types": "tsc --build",
-    "test:unit": "vitest run"
+    "test:unit": "vitest run",
+    "validate-days": "node tools/validate-days.mjs",
+    "check-bundles": "node tools/check-bundles.mjs"
   },
   "engines": {
     "node": ">=24.0.0"

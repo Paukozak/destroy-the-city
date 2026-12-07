@@ -8,7 +8,7 @@ import {
   TOOL_ORDER,
   isFlammable,
 } from './elements';
-import { footprint } from './footprint';
+import { footprint, shockwaveCells } from './footprint';
 import {
   buildStartCells,
   cellAt,
@@ -141,7 +141,7 @@ function applyTools(
     for (const p of placements) {
       if (p.tool !== tool) continue;
       switch (p.tool) {
-        // Rain, Bulldozer and Meteor cover exactly footprint(p): the same cells the
+        // Rain, Bulldozer and Meteor (its crater) cover exactly footprint(p): the same cells the
         // client draws in its preview.
         case 'rain':
           for (const n of footprint(p).cells) wet(cells, n, ev);
@@ -169,6 +169,23 @@ function applyTools(
             hit.push({ index: i, element: destroy(cells, i, ev) });
           }
           resolveEffects(cells, hit, ev);
+          // The shockwave: like a blast ring, it ignores neighbor thresholds but never
+          // ignites a wet, burning, destroyed or blast-immune (Depot) cell.
+          const ring = shockwaveCells(p);
+          if (ring.length > 0)
+            ev.blasts.push({ cell: indexOf(p.row, p.col), kind: 'shock' });
+          for (const n of ring) {
+            const target = cellAt(cells, n);
+            const rule = ELEMENT_RULES[target.element];
+            if (
+              target.status === 'intact' &&
+              !target.wet &&
+              rule.flammable &&
+              !rule.blastImmune
+            ) {
+              ignite(cells, n, ev);
+            }
+          }
           break;
         }
         case 'spark': {
@@ -188,6 +205,10 @@ function applyTools(
   return winds;
 }
 
+function bump(counts: Uint8Array, index: number): void {
+  counts[index] = (counts[index] ?? 0) + 1;
+}
+
 /** One tick. Order: advance timers, ignite from neighbors, destroy, resolve effects. */
 function tick(
   cells: MutableCell[],
@@ -201,32 +222,34 @@ function tick(
 
   // 2. Neighbor ignition. Every check reads the same snapshot of who is burning, and that
   // snapshot still includes cells whose timer just ran out (they burn until step 3).
-  const burning = cells.map((c) => c.status === 'burning');
+  // Each burning cell adds one to its 4 neighbors, and one more to the cell 2 tiles away in
+  // each wind direction (a burning cell counts for the cell 2 tiles away in the wind
+  // direction). The counts are then read in row-major order, so the result is the same as
+  // asking every cell about its neighbors, only cheaper: this loop runs millions of times in
+  // the offline solver.
+  const counts = new Uint8Array(CELL_COUNT);
+  for (let i = 0; i < CELL_COUNT; i++) {
+    if (cellAt(cells, i).status !== 'burning') continue;
+    const row = Math.floor(i / GRID_SIZE);
+    const col = i % GRID_SIZE;
+    if (row > 0) bump(counts, i - GRID_SIZE);
+    if (col < GRID_SIZE - 1) bump(counts, i + 1);
+    if (row < GRID_SIZE - 1) bump(counts, i + GRID_SIZE);
+    if (col > 0) bump(counts, i - 1);
+    for (const dir of winds) {
+      const { dr, dc } = DIRECTION_STEP[dir];
+      const r = row + 2 * dr;
+      const c = col + 2 * dc;
+      if (inBounds(r, c)) bump(counts, indexOf(r, c));
+    }
+  }
   const toIgnite: number[] = [];
   for (let i = 0; i < CELL_COUNT; i++) {
+    const count = counts[i] as number;
+    if (count === 0) continue;
     const cell = cellAt(cells, i);
     const rule = ELEMENT_RULES[cell.element];
     if (cell.status !== 'intact' || cell.wet || !rule.flammable) continue;
-    const row = Math.floor(i / GRID_SIZE);
-    const col = i % GRID_SIZE;
-    let count = 0;
-    for (const [dr, dc] of [
-      [-1, 0],
-      [0, 1],
-      [1, 0],
-      [0, -1],
-    ] as const) {
-      const r = row + dr;
-      const c = col + dc;
-      if (inBounds(r, c) && burning[indexOf(r, c)] === true) count++;
-    }
-    // Wind: a burning cell also counts for the cell 2 tiles away in the wind direction.
-    for (const dir of winds) {
-      const { dr, dc } = DIRECTION_STEP[dir];
-      const r = row - 2 * dr;
-      const c = col - 2 * dc;
-      if (inBounds(r, c) && burning[indexOf(r, c)] === true) count++;
-    }
     if (count >= rule.igniteAt) toIgnite.push(i);
   }
   for (const i of toIgnite) ignite(cells, i, ev);
@@ -277,6 +300,42 @@ function computeStats(
     ticks,
     capped,
   };
+}
+
+/**
+ * The board right after the tools are applied at tick 0 (what frame 0 shows), and the wind
+ * directions that will blow during the run. This is the exact state the chain reaction
+ * starts from, so the offline solver can tell when two different placements lead to the
+ * same run. Placements must already be valid (see validatePlacements): this does not check.
+ */
+export function setupBoard(
+  start: readonly Element[],
+  placements: readonly Placement[]
+): { cells: Cell[]; winds: Direction[] } {
+  const cells = buildStartCells(start) as MutableCell[];
+  const winds = applyTools(cells, placements, newEvents());
+  return { cells, winds };
+}
+
+/**
+ * The same run as simulate(), with only the final stats: no frames are built, so it is much
+ * cheaper. It uses the same applyTools and tick, so it cannot disagree with simulate(). For
+ * the offline solver, which runs millions of boards. `start` comes from parseMap and the
+ * placements must already be valid (see validatePlacements): this does not check.
+ */
+export function simulateStats(
+  day: Day,
+  start: readonly Element[],
+  placements: readonly Placement[]
+): SimStats {
+  const cells = buildStartCells(start) as MutableCell[];
+  const winds = applyTools(cells, placements, newEvents());
+  let ticks = 0;
+  while (isBurning(cells) && ticks < MAX_TICKS) {
+    ticks++;
+    tick(cells, winds, newEvents());
+  }
+  return computeStats(day, start, cells, ticks, isBurning(cells));
 }
 
 /**

@@ -136,6 +136,15 @@ body {
   text-transform: none;
 }
 
+/* Dev mode: one button per catalog day, to practice any of them. */
+.daypicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--navy);
+}
+
 /* Title bar, like the thumbnail: purple bar, flame, name, three square buttons. */
 .titlebar {
   display: flex;
@@ -265,6 +274,12 @@ body {
 }
 
 .board {
+  /* Touching the board never scrolls or zooms the page: a drag aims the tool instead. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   position: relative;
   display: grid;
   grid-template-columns: repeat(12, var(--cell));
@@ -370,6 +385,217 @@ body {
   }
 }
 
+/*
+ * Little lights (see lights.ts). Windows go on and off, each big building has a beacon, and a
+ * few lamps stand along the roads. They are small, yellow or gray, and slow: fire stays the
+ * loudest thing. They only exist on intact buildings, so a burning cell never has them.
+ */
+.fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: none no-repeat 0 0 / 100% 100%;
+  image-rendering: pixelated;
+  animation-timing-function: steps(1);
+  animation-iteration-count: infinite;
+  animation-delay: calc(var(--ph, 0) * -1.3s);
+}
+.lights-house {
+  animation-name: lights-house;
+  animation-duration: 11s;
+}
+@keyframes lights-house {
+  15% {
+    background-image: var(--spr-fxHouseL);
+  }
+  35% {
+    background-image: var(--spr-fxHouseLR);
+  }
+  50% {
+    background-image: none;
+  }
+  62% {
+    background-image: var(--spr-fxHouseR);
+  }
+  80% {
+    background-image: var(--spr-fxHouseLR);
+  }
+  92% {
+    background-image: var(--spr-fxHouseL);
+  }
+}
+/* A tower window goes dark now and then, one at a time. */
+.lights-tower {
+  animation-name: lights-tower;
+  animation-duration: 9s;
+}
+@keyframes lights-tower {
+  20% {
+    background-image: var(--spr-fxTowerA);
+  }
+  35% {
+    background-image: none;
+  }
+  55% {
+    background-image: var(--spr-fxTowerB);
+  }
+  70% {
+    background-image: none;
+  }
+  80% {
+    background-image: var(--spr-fxTowerC);
+  }
+  92% {
+    background-image: none;
+  }
+}
+/* Beacons: a short blink every few seconds. */
+.beacon-tower,
+.beacon-tank,
+.beacon-depot,
+.beacon-watertower {
+  animation-name: beacon;
+  animation-duration: 3.4s;
+}
+.beacon-tower {
+  background-image: var(--spr-fxBeaconTower);
+}
+.beacon-tank {
+  background-image: var(--spr-fxBeaconTank);
+}
+.beacon-depot {
+  background-image: var(--spr-fxBeaconDepot);
+}
+.beacon-watertower {
+  background-image: var(--spr-fxBeaconWater);
+}
+@keyframes beacon {
+  0% {
+    opacity: 1;
+  }
+  14% {
+    opacity: 0;
+  }
+}
+/* The hospital roof lights blink one side, then the other. */
+.beacon-hospital {
+  animation-name: beacon-hospital;
+  animation-duration: 1.8s;
+  background-image: var(--spr-fxBeaconHospitalL);
+}
+@keyframes beacon-hospital {
+  50% {
+    background-image: var(--spr-fxBeaconHospitalR);
+  }
+}
+/* Street lamps: a steady light with a short dim flicker. */
+.lamp {
+  background-image: var(--spr-fxLamp0);
+  animation-name: lamp;
+  animation-duration: 6s;
+}
+.lamp-w {
+  transform: scaleX(-1);
+}
+@keyframes lamp {
+  88% {
+    background-image: var(--spr-fxLamp1);
+  }
+  92% {
+    background-image: var(--spr-fxLamp0);
+  }
+  95% {
+    background-image: var(--spr-fxLamp1);
+  }
+}
+
+/*
+ * City decoration (see decor.ts and lots.ts). Lots are the floor of empty cells and props
+ * stand on them. Everything here is cooler and duller than the game elements, never takes a
+ * tap, and sits under the fire. Reduced motion stops the animations (see the end of the file).
+ */
+.deco {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: none no-repeat 0 0 / 100% 100%;
+  image-rendering: pixelated;
+  animation-timing-function: steps(1);
+  animation-iteration-count: infinite;
+  animation-delay: calc(var(--ph, 0) * -1.1s);
+}
+/* A traffic light is drawn with its pole in the south east corner: flip it for the others. */
+.corner-sw {
+  transform: scaleX(-1);
+}
+.corner-ne {
+  transform: scaleY(-1);
+}
+.corner-nw {
+  transform: scale(-1, -1);
+}
+.anim-light {
+  background-image: var(--spr-propLight0);
+  animation-name: light;
+  animation-duration: 7s;
+}
+@keyframes light {
+  40% {
+    background-image: var(--spr-propLight1);
+  }
+  80% {
+    background-image: var(--spr-propLight2);
+  }
+  90% {
+    background-image: var(--spr-propLight0);
+  }
+}
+.anim-flag {
+  background-image: var(--spr-propFlag0);
+  animation-name: flag;
+  animation-duration: 1.6s;
+}
+@keyframes flag {
+  33% {
+    background-image: var(--spr-propFlag1);
+  }
+  66% {
+    background-image: var(--spr-propFlag2);
+  }
+}
+.anim-fountain {
+  background-image: var(--spr-propFountain0);
+  animation-name: fountain;
+  animation-duration: 1.2s;
+}
+@keyframes fountain {
+  50% {
+    background-image: var(--spr-propFountain1);
+  }
+}
+/* Chimney smoke and rooftop steam: a puff that floats up and fades out, every few seconds. */
+.puff {
+  animation-name: puff;
+  animation-duration: 4.4s;
+  animation-timing-function: steps(6);
+  opacity: 0;
+}
+@keyframes puff {
+  0% {
+    opacity: 0.85;
+    transform: translateY(0);
+  }
+  70% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(calc(var(--cell) * -0.3));
+  }
+}
+
 /* Fire sits on top of the cell and cycles through its 3 frames. It is the loudest thing. */
 .cell.burning::before {
   content: '';
@@ -390,19 +616,15 @@ body {
   }
 }
 
-/* Cars: a few, calm, on straight roads only. Each lane clips its cars to the road cells. */
+/*
+ * Cars: a few, calm. Each one drives a whole street from one edge of the board to the other
+ * (the keyframes come from planCars, with the turns), then starts again. The board clips them.
+ */
 .cars {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 1;
-}
-.lane {
-  position: absolute;
-  left: calc(var(--c) * var(--cell));
-  top: calc(var(--r) * var(--cell));
-  width: calc(var(--w) * var(--cell));
-  height: calc(var(--h) * var(--cell));
   overflow: hidden;
 }
 .car-move {
@@ -411,71 +633,38 @@ body {
   top: 0;
   width: var(--cell);
   height: var(--cell);
+  animation-name: var(--trip);
   animation-duration: var(--dur);
   animation-delay: var(--delay);
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
-.go-down {
-  animation-name: drive-down;
-}
-.go-up {
-  animation-name: drive-up;
-}
-.go-right {
-  animation-name: drive-right;
-}
-.go-left {
-  animation-name: drive-left;
-}
+/*
+ * Two-way traffic: each car is drawn smaller and keeps to its right-hand side of the street
+ * (the sprite faces up and the box is rotated to the heading), so cars passing each other
+ * never overlap.
+ */
 .car {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
   background-size: 100% 100%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
+  transform: translateX(21%) scale(0.55);
 }
-.face-down {
-  transform: rotate(180deg);
-}
-.face-right {
-  transform: rotate(90deg);
-}
-.face-left {
-  transform: rotate(270deg);
-}
-@keyframes drive-down {
-  from {
-    transform: translateY(calc(var(--cell) * -1));
-  }
-  to {
-    transform: translateY(calc(var(--cell) * var(--len)));
-  }
-}
-@keyframes drive-up {
-  from {
-    transform: translateY(calc(var(--cell) * var(--len)));
-  }
-  to {
-    transform: translateY(calc(var(--cell) * -1));
-  }
-}
-@keyframes drive-right {
-  from {
-    transform: translateX(calc(var(--cell) * -1));
-  }
-  to {
-    transform: translateX(calc(var(--cell) * var(--len)));
-  }
-}
-@keyframes drive-left {
-  from {
-    transform: translateX(calc(var(--cell) * var(--len)));
-  }
-  to {
-    transform: translateX(calc(var(--cell) * -1));
-  }
+/* Headlights: a flat, faint yellow wedge in front of the car (the sprite faces up). */
+.car::after {
+  content: '';
+  position: absolute;
+  left: 30%;
+  top: -22%;
+  width: 40%;
+  height: 28%;
+  background: #ffc93c;
+  opacity: 0.18;
+  clip-path: polygon(25% 100%, 75% 100%, 100% 0, 0 0);
 }
 
 /*
@@ -524,6 +713,12 @@ body {
 .cell.inspected {
   outline: 2px solid var(--cream);
   outline-offset: -2px;
+}
+/* The Meteor's shockwave ring in the preview: the same orange, thinner, so the crater reads first. */
+.cell.pv-ring {
+  outline: 2px dashed var(--orange);
+  outline-offset: -2px;
+  z-index: 1;
 }
 .cell.pv {
   outline: 3px solid var(--orange);
@@ -622,6 +817,134 @@ body {
   }
 }
 
+/*
+ * Meteor playback. Frame 0 shows the whole impact: the meteor falls (0 to 0.45 s), then a
+ * flash, a short shake, a few specks of debris and the shockwave ring. The crater cells and the
+ * cells the shockwave lights stay out of sight until the impact, so the order reads right.
+ */
+.meteor-fall {
+  position: absolute;
+  left: calc(var(--c) * var(--cell));
+  top: calc(var(--r) * var(--cell));
+  width: var(--cell);
+  height: var(--cell);
+  background: var(--spr-meteor0) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 5;
+  animation: meteor-fall 0.45s steps(6) 1 both;
+}
+@keyframes meteor-fall {
+  from {
+    transform: translateY(calc((var(--r) + 1) * var(--cell) * -1));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.impact-flash {
+  position: absolute;
+  left: calc(var(--c) * var(--cell));
+  top: calc(var(--r) * var(--cell));
+  width: calc(var(--n) * var(--cell));
+  height: calc(var(--n) * var(--cell));
+  background: var(--cream);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  animation: impact-flash 0.3s steps(1) 0.45s 1 forwards;
+}
+@keyframes impact-flash {
+  0% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* Debris: board colors from the thumbnail (brown and gray), flat squares. */
+.debris {
+  position: absolute;
+  --bit: max(4px, calc(var(--cell) * 0.14));
+  left: calc((var(--c) + 0.5) * var(--cell) - var(--bit) / 2);
+  top: calc((var(--r) + 0.5) * var(--cell) - var(--bit) / 2);
+  width: var(--bit);
+  height: var(--bit);
+  background: #7a4a2a;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  animation: debris 0.6s steps(5) 0.45s 1 forwards;
+}
+.debris.d1 {
+  background: #7b7a93;
+}
+@keyframes debris {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(
+      calc(var(--dx) * var(--cell)),
+      calc(var(--dy) * var(--cell))
+    );
+  }
+}
+.blast.shock {
+  animation: blast 0.5s steps(4) 0.45s 1 both;
+}
+/* The screen shake: the board only, a few pixels, over 0.3 s. */
+.board.quake {
+  animation: quake 0.3s steps(1) 0.45s 1;
+}
+@keyframes quake {
+  0% {
+    transform: translate(3px, -3px);
+  }
+  25% {
+    transform: translate(-3px, 2px);
+  }
+  50% {
+    transform: translate(2px, 3px);
+  }
+  75% {
+    transform: translate(-2px, -2px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+.cell.after-impact {
+  animation: impact-wait 0.45s steps(1) 1 both;
+}
+.cell.after-impact.ev-destroy {
+  animation:
+    impact-wait 0.45s steps(1) 1 both,
+    flash-cream 0.45s steps(1) 0.45s 1;
+}
+.cell.after-impact-fire.ev-ignite.burning::before {
+  animation:
+    impact-wait 0.45s steps(1) 1 both,
+    pop 0.35s steps(3) 0.45s 1,
+    flame 0.6s steps(1) infinite;
+}
+@keyframes impact-wait {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+
 /* Wind: an arrow on the edge of the board the wind blows toward. */
 .wind-arrow {
   position: absolute;
@@ -710,6 +1033,7 @@ body {
 }
 
 .tool.used {
+  cursor: pointer; /* a placed tool can be picked up again to move it */
   background: transparent;
   color: var(--purple);
   outline: 2px solid var(--purple);
@@ -929,6 +1253,11 @@ body {
     animation: none !important;
   }
   .cars,
+  .fx,
+  .puff,
+  .meteor-fall,
+  .impact-flash,
+  .debris,
   .e-ruins::before {
     display: none;
   }

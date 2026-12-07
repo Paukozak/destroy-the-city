@@ -127,17 +127,23 @@ describe('wetness lasts the whole day and only blocks ignition', () => {
 
 describe('floods resolve before explosion ignitions', () => {
   it('a cell next to a destroyed water tower and a destroyed tank in the same step stays dry-proof', () => {
-    // Meteor destroys the tank (1,1) and the water tower (1,2) together.
-    // Row-major order would let the tank blast first; the flood must win.
-    // (0,2) is in both rings, so it ends up wet and not burning. (0,0) is only in the tank ring.
-    const r = run(['tt.t', '.kw.', '....'], [meteor(1, 1)]);
+    // The meteor (2,2) has the 3x3 crater rows 1-3, cols 1-3. It destroys the tank (1,1) and
+    // the water tower (1,2) together. Row-major order would let the tank blast first; the
+    // flood must win. (0,1) and (0,2) are in both rings, so they end up wet and not burning.
+    // (0,0) is only in the tank ring, (0,3) only in the flood.
+    const r = run(['tttt.', '.kw..', '.....', '.....'], [meteor(2, 2)]);
     const f0 = r.frame(0);
-    expect(f0.events.blasts).toEqual([{ cell: at(1, 0 + 1), kind: 'ring' }]);
-    expect(f0.cells[at(0, 1)]).toMatchObject({
-      element: 'tree',
-      wet: true,
-      status: 'intact',
-    });
+    expect(f0.events.blasts).toEqual([
+      { cell: at(1, 1), kind: 'ring' },
+      { cell: at(2, 2), kind: 'shock' },
+    ]);
+    for (const col of [1, 2]) {
+      expect(f0.cells[at(0, col)]).toMatchObject({
+        element: 'tree',
+        wet: true,
+        status: 'intact',
+      });
+    }
     expect(f0.cells[at(0, 0)]?.status).toBe('burning');
     expect(f0.cells[at(0, 3)]).toMatchObject({ status: 'intact', wet: true });
   });

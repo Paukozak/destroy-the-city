@@ -24,4 +24,6 @@ A starter to build web applications on Reddit's developer platform
 - `npm run deploy`: Uploads a new version of your app
 - `npm run launch`: Publishes your app for review
 - `npm run login`: Logs your CLI into Reddit
+- `npm run validate-days`: Solves every daily puzzle by exhaustive search and checks its quality gates (about 35 s for the whole catalog). Use `-- --day 003` for one day.
+- `npm run check-bundles`: Builds the game and fails if the intended solutions or solver code ended up in the client or server bundle.
 - `npm run type-check`: Type checks, lints, and prettifies your app

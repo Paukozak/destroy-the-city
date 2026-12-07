@@ -2,6 +2,8 @@
 // (ELEMENT_RULES, MISSION_BONUS), so a rule change can never leave a stale sentence.
 
 import { ELEMENT_RULES, ELEMENTS, MISSION_BONUS } from '../../shared/sim';
+import { describeLot } from './lots';
+import type { Lot } from './lots';
 import type {
   Cell,
   Element,
@@ -64,7 +66,10 @@ export function describeElement(element: Element): string {
 }
 
 /** The sentence for a cell on the board, with its current state. */
-export function describeCell(cell: Cell): string {
+export function describeCell(cell: Cell, lot: Lot | null = null): string {
+  // An empty cell is a city lot: decoration, it cannot burn.
+  if (cell.element === 'empty' && lot !== null)
+    return describeLot(lot.kind, lot.prop);
   const text = describeElement(cell.element);
   if (cell.status === 'burning') return `${text} BURNING now.`;
   if (cell.wet && ELEMENT_RULES[cell.element].flammable) {
@@ -84,7 +89,7 @@ export const TOOL_NAMES: Readonly<Record<ToolKind, string>> = {
 /** Short hint for each tool while it is picked and nothing is previewed yet. */
 export const TOOL_HINTS: Readonly<Record<ToolKind, string>> = {
   spark: 'SPARK: lights 1 cell. Tap the map.',
-  meteor: 'METEOR: smashes 2x2. Tap the map.',
+  meteor: 'METEOR: smashes 3x3. Tap the map.',
   rain: 'RAIN: wets 3x3. Tap the map.',
   bulldozer: 'DOZER: ruins a line of 3. Tap the map.',
   wind: 'WIND: fire jumps 1 cell that way. Pick one.',
@@ -101,41 +106,47 @@ export const TOOL_DETAIL: Readonly<Record<ToolKind, string>> = {
   spark: 'SPARK = STARTS A FIRE.',
   bulldozer: 'DOZER = FLATTENS 3 CELLS, FIRE CANNOT CROSS.',
   wind: 'WIND = FIRE JUMPS ONE EXTRA CELL IN THAT DIRECTION.',
-  meteor: 'METEOR = SMASHES A 2X2 AREA AND STARTS A FIRE.',
+  meteor: 'METEOR = SMASHES 3X3, THEN A SHOCKWAVE LIGHTS THE RING AROUND IT.',
   rain: 'RAIN = WETS 3X3. WET CELLS CANNOT BURN.',
 };
 
 export interface CoachInput {
   readonly tool: ToolKind | null;
-  /** A preview is showing and one more tap confirms it. */
+  /** The pointer is aiming at the map: a preview is showing, letting go places the tool. */
   readonly previewing: boolean;
   readonly placedCount: number;
   /** GO would work. */
   readonly canGo: boolean;
+  /** The day's one-line hint. Shown on the first step, while nothing is placed. */
+  readonly hint?: string;
 }
 
 /** The step-by-step line that changes with what the player is doing while planning. */
 export function coachLine(i: CoachInput): Coach {
   if (i.tool !== null) {
     if (i.previewing) {
-      return {
-        title:
-          i.tool === 'wind'
-            ? 'TAP THE SAME ARROW AGAIN TO CONFIRM.'
-            : 'TAP AGAIN TO CONFIRM.',
-      };
+      return { title: 'LET GO TO PLACE IT. DRAG OFF THE MAP TO CANCEL.' };
     }
     return {
       title:
         i.tool === 'wind'
-          ? 'STEP 2: PICK A DIRECTION BELOW.'
+          ? 'STEP 2: TAP A DIRECTION BELOW.'
           : 'STEP 2: TAP THE MAP TO PLACE IT.',
       detail: TOOL_DETAIL[i.tool],
     };
   }
   if (i.canGo) return { title: 'STEP 3: PRESS GO!' };
-  if (i.placedCount === 0) return { title: 'STEP 1: PICK A TOOL BELOW.' };
+  if (i.placedCount === 0) {
+    return i.hint === undefined
+      ? { title: 'STEP 1: PICK A TOOL BELOW.' }
+      : { title: 'STEP 1: PICK A TOOL BELOW.', detail: i.hint };
+  }
   return { title: 'PICK ANOTHER TOOL. YOU NEED A FIRE STARTER.' };
+}
+
+/** The line above the mission: which day this is. */
+export function dayLabel(id: string, title: string): string {
+  return `DAY ${id}: ${title}`;
 }
 
 export function missionTitle(mission: Mission): string {
@@ -148,6 +159,10 @@ export function missionTitle(mission: Mission): string {
       return `DESTROY EVERY ${ELEMENT_NAMES[mission.destroy]}. SAVE THE ${ELEMENT_NAMES[mission.survive]}.`;
     case 'destroyPercent':
       return `DESTROY ${mission.percent}% OF BUILDINGS`;
+    case 'destroyCountAndSurvive':
+      return `DESTROY ${mission.count} ${mission.count === 1 ? ELEMENT_NAMES[mission.element] : plural(mission.element)}. SAVE THE ${ELEMENT_NAMES[mission.survive]}.`;
+    case 'destroyPercentAndSurvive':
+      return `DESTROY ${mission.percent}% OF BUILDINGS. SAVE THE ${plural(mission.survive)}.`;
   }
 }
 
@@ -164,7 +179,8 @@ export function missionChips(
 ): Chip[] {
   const amount: Chip = {
     label:
-      mission.type === 'destroyPercent'
+      mission.type === 'destroyPercent' ||
+      mission.type === 'destroyPercentAndSurvive'
         ? 'BUILDINGS'
         : plural(
             mission.type === 'destroyAndSurvive'
@@ -174,7 +190,13 @@ export function missionChips(
     value: `${progress.current}/${progress.target}`,
     state: progress.current >= progress.target ? 'done' : 'todo',
   };
-  if (mission.type !== 'destroyAndSurvive') return [amount];
+  if (
+    mission.type !== 'destroyAndSurvive' &&
+    mission.type !== 'destroyCountAndSurvive' &&
+    mission.type !== 'destroyPercentAndSurvive'
+  ) {
+    return [amount];
+  }
   const lost = (progress.survivorsLost ?? 0) > 0;
   return [
     amount,

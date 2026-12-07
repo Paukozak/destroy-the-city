@@ -47,7 +47,8 @@ export type Orientation = 'h' | 'v';
 /**
  * A tool placement. Coordinates are (row, col), 0-based, row 0 at the top.
  * - spark: ignites the cell (row, col).
- * - meteor: destroys the 2x2 area whose top-left cell is (row, col).
+ * - meteor: destroys the 3x3 area centered on (row, col), clipped at the board edges, then
+ *   a shockwave ignites the ring of cells at distance 2.
  * - rain: wets the 3x3 area centered on (row, col), clipped at the board edges.
  * - bulldozer: 3 cells starting at (row, col), going right (`h`) or down (`v`).
  * - wind: no cell, only a direction.
@@ -80,7 +81,26 @@ export type Mission =
       readonly survive: FlammableElement;
     }
   /** Destroy at least `percent` percent of the starting buildings (integer 1..100). */
-  | { readonly type: 'destroyPercent'; readonly percent: number };
+  | { readonly type: 'destroyPercent'; readonly percent: number }
+  /**
+   * Destroy at least `count` cells of `element` while every `survive` cell keeps its original
+   * element.
+   */
+  | {
+      readonly type: 'destroyCountAndSurvive';
+      readonly element: FlammableElement;
+      readonly count: number;
+      readonly survive: FlammableElement;
+    }
+  /**
+   * Destroy at least `percent` percent (integer 1..100) of the starting buildings that are not
+   * of the `survive` element, while every `survive` cell keeps its original element.
+   */
+  | {
+      readonly type: 'destroyPercentAndSurvive';
+      readonly percent: number;
+      readonly survive: FlammableElement;
+    };
 
 /**
  * One daily puzzle. `map` is 12 strings of 12 characters, see MAP_CHARS in elements.ts.
@@ -96,8 +116,8 @@ export interface Day {
 export interface Blast {
   /** Cell index of the exploding cell. */
   readonly cell: number;
-  /** `ring` = the 8 neighbors (Tank), `area` = the 5x5 area (Depot). */
-  readonly kind: 'ring' | 'area';
+  /** `ring` = the 8 neighbors (Tank), `area` = the 5x5 area (Depot), `shock` = Meteor impact. */
+  readonly kind: 'ring' | 'area' | 'shock';
 }
 
 /** What changed while this frame was produced. Cell indexes are row * 12 + col. */
@@ -123,7 +143,7 @@ export interface MissionProgress {
   readonly target: number;
   readonly passed: boolean;
   /**
-   * Only for `destroyAndSurvive`: how many cells that must survive no longer hold their
+   * Only for the missions with a `survive` element: how many cells that must survive no longer hold their
    * original element (destroyed or bulldozed). 0 means all are safe so far.
    */
   readonly survivorsLost?: number;

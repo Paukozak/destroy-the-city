@@ -77,6 +77,25 @@ describe('sprites', () => {
     }
   });
 
+  it('keeps the city lots dark and cool: nothing on the floor rivals an element', () => {
+    const base = lum(GROUND_COLORS.pave);
+    for (const c of [
+      GROUND_COLORS.plaza,
+      GROUND_COLORS.asphalt,
+      GROUND_COLORS.lotLine,
+      GROUND_COLORS.grass,
+      GROUND_COLORS.grassTuft,
+    ]) {
+      const [r, g, b] = [1, 3, 5].map((i) =>
+        parseInt(c.slice(i, i + 2), 16)
+      ) as [number, number, number];
+      expect(lum(c)).toBeLessThan(60);
+      expect(Math.abs(lum(c) - base)).toBeLessThan(45);
+      expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(80);
+      expect(b).toBeGreaterThanOrEqual(Math.max(r, g));
+    }
+  });
+
   it('is a night city: the floor is dark, like the thumbnail sky', () => {
     expect(GROUND_COLORS.pave).toBe(PALETTE.navyDark);
     for (const c of [
@@ -117,7 +136,13 @@ describe('sprites', () => {
   it.each(NAMES)('%s is not empty', (name) => {
     expect(
       (SPRITES[name] ?? []).join('').replaceAll('.', '').length
-    ).toBeGreaterThanOrEqual(6); // drops and the first ripple are tiny on purpose
+    ).toBeGreaterThanOrEqual(
+      name.startsWith('fx') ||
+        name.startsWith('roof') ||
+        name.startsWith('puff')
+        ? 2
+        : 6
+    ); // drops, ripples, lights and rooftop details are tiny on purpose
   });
 
   it('has every frame of every thumbnail sprite', () => {

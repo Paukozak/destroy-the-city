@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_ONE } from '../../shared/days';
+import { DEMO_DAY } from '../../shared/days';
 import { ELEMENT_RULES, ELEMENTS, simulate } from '../../shared/sim';
 import type { Cell, Element, MissionProgress } from '../../shared/sim';
 import {
@@ -68,7 +68,7 @@ describe('describeCell', () => {
 
 describe('mission text', () => {
   it('titles every mission type', () => {
-    expect(missionTitle(DAY_ONE.mission)).toBe(
+    expect(missionTitle(DEMO_DAY.mission)).toBe(
       'DESTROY EVERY TANK. SAVE THE HOSPITAL.'
     );
     expect(
@@ -79,6 +79,42 @@ describe('mission text', () => {
     );
   });
 
+  it('titles and chips the two missions with a protected element', () => {
+    const count = {
+      type: 'destroyCountAndSurvive',
+      element: 'tower',
+      count: 2,
+      survive: 'hospital',
+    } as const;
+    const percent = {
+      type: 'destroyPercentAndSurvive',
+      percent: 70,
+      survive: 'tank',
+    } as const;
+    expect(missionTitle(count)).toBe('DESTROY 2 TOWERS. SAVE THE HOSPITAL.');
+    expect(missionTitle(percent)).toBe(
+      'DESTROY 70% OF BUILDINGS. SAVE THE TANKS.'
+    );
+    const p = (
+      type: MissionProgress['type'],
+      lost: number
+    ): MissionProgress => ({
+      type,
+      current: 1,
+      target: 2,
+      passed: false,
+      survivorsLost: lost,
+    });
+    expect(missionChips(count, p(count.type, 0))).toEqual([
+      { label: 'TOWERS', value: '1/2', state: 'todo' },
+      { label: 'HOSPITAL', value: 'SAFE', state: 'done' },
+    ]);
+    expect(missionChips(percent, p(percent.type, 1))).toEqual([
+      { label: 'BUILDINGS', value: '1/2', state: 'todo' },
+      { label: 'TANK', value: 'LOST', state: 'bad' },
+    ]);
+  });
+
   it('chips for destroy-and-survive show the count and the safe/lost state', () => {
     const base: MissionProgress = {
       type: 'destroyAndSurvive',
@@ -87,12 +123,12 @@ describe('mission text', () => {
       passed: false,
       survivorsLost: 0,
     };
-    expect(missionChips(DAY_ONE.mission, base)).toEqual([
+    expect(missionChips(DEMO_DAY.mission, base)).toEqual([
       { label: 'TANKS', value: '1/3', state: 'todo' },
       { label: 'HOSPITAL', value: 'SAFE', state: 'done' },
     ]);
     const lost = { ...base, current: 3, survivorsLost: 1 };
-    expect(missionChips(DAY_ONE.mission, lost)).toEqual([
+    expect(missionChips(DEMO_DAY.mission, lost)).toEqual([
       { label: 'TANKS', value: '3/3', state: 'done' },
       { label: 'HOSPITAL', value: 'LOST', state: 'bad' },
     ]);
@@ -116,10 +152,10 @@ describe('mission text', () => {
 
 describe('scoreRows', () => {
   it('lists every destroyed element with its points, plus the bonus, and sums to the score', () => {
-    const r = simulate(DAY_ONE, [
-      { tool: 'spark', row: 6, col: 3 },
+    const r = simulate(DEMO_DAY, [
+      { tool: 'spark', row: 7, col: 4 },
       { tool: 'wind', dir: 'E' },
-      { tool: 'bulldozer', row: 2, col: 9, orientation: 'v' },
+      { tool: 'bulldozer', row: 2, col: 9, orientation: 'h' },
     ]);
     if (!r.ok) throw new Error(r.errors.join('; '));
     const rows = scoreRows(r.stats);
@@ -129,7 +165,7 @@ describe('scoreRows', () => {
   });
 
   it('has no bonus row when the mission fails', () => {
-    const r = simulate(DAY_ONE, [{ tool: 'spark', row: 1, col: 1 }]);
+    const r = simulate(DEMO_DAY, [{ tool: 'spark', row: 1, col: 1 }]);
     if (!r.ok) throw new Error(r.errors.join('; '));
     expect(
       scoreRows(r.stats).some((row) => row.label === 'MISSION BONUS')
@@ -158,7 +194,7 @@ describe('coachLine', () => {
         placedCount: 0,
         canGo: false,
       }).title
-    ).toBe('TAP AGAIN TO CONFIRM.');
+    ).toBe('LET GO TO PLACE IT. DRAG OFF THE MAP TO CANCEL.');
     expect(
       coachLine({ tool: null, previewing: false, placedCount: 1, canGo: true })
         .title
@@ -174,6 +210,22 @@ describe('coachLine', () => {
     );
   });
 
+  it('never asks for a second tap to confirm', () => {
+    for (const tool of [
+      'spark',
+      'meteor',
+      'rain',
+      'bulldozer',
+      'wind',
+    ] as const) {
+      for (const previewing of [false, true]) {
+        const c = coachLine({ tool, previewing, placedCount: 0, canGo: false });
+        expect(`${c.title} ${c.detail ?? ''}`).not.toMatch(/AGAIN|CONFIRM/);
+      }
+    }
+    expect(TOOL_DETAIL.meteor).toContain('3X3');
+  });
+
   it('asks for a direction, not a map tap, for wind', () => {
     const wind = coachLine({
       tool: 'wind',
@@ -181,7 +233,7 @@ describe('coachLine', () => {
       placedCount: 1,
       canGo: false,
     });
-    expect(wind.title).toBe('STEP 2: PICK A DIRECTION BELOW.');
+    expect(wind.title).toBe('STEP 2: TAP A DIRECTION BELOW.');
   });
 
   it('says what is missing when something is placed but GO is not ready', () => {

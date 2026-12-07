@@ -3,6 +3,8 @@
 // are drawn in code in the same style. Everything is 16x16 and becomes an SVG data URL, so
 // there are no image assets and it scales crisply with `image-rendering: pixelated`.
 
+import { DECOR_SPRITES } from './decor';
+import { FX_SPRITES } from './lights';
 import {
   allRoadTiles,
   allWaterTiles,
@@ -39,6 +41,12 @@ export const GROUND_COLORS = {
   patch: '#122641', // grass patches and planters, a touch of dark blue-green
   patchDark: '#152C4C',
   crosswalk: '#F1E3C2', // paint on the road
+  // City lots (see decor.ts). Still dark and cool: every element is far brighter.
+  plaza: '#1A1455', // paving slabs of a plaza
+  asphalt: '#1B1842', // parking lots
+  lotLine: '#34316B', // painted parking lines
+  grass: '#103A44', // a park lawn
+  grassTuft: '#124456', // tufts on the lawn
 } as const;
 
 /**
@@ -55,6 +63,11 @@ export const LETTERS: Readonly<Record<string, string>> = {
   G: GROUND_COLORS.patch,
   H: GROUND_COLORS.patchDark,
   W: GROUND_COLORS.crosswalk,
+  S: GROUND_COLORS.plaza,
+  A: GROUND_COLORS.asphalt,
+  L: GROUND_COLORS.lotLine,
+  N: GROUND_COLORS.grass,
+  M: GROUND_COLORS.grassTuft,
 };
 
 const BLANK = '.'.repeat(SPRITE_SIZE);
@@ -280,6 +293,8 @@ export const SPRITES: Readonly<Record<string, string[]>> = {
   bulldozer0: BULLDOZER,
   wind0: WIND,
   arrow0: ARROW,
+  ...FX_SPRITES,
+  ...DECOR_SPRITES,
   ...GROUND_TILES,
   ...allRoadTiles(),
   ...allWaterTiles(),

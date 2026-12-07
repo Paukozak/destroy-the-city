@@ -91,13 +91,16 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
 export function MissionBar({
   mission,
   progress,
+  label = 'DAILY MISSION',
 }: {
   mission: Mission;
   progress: MissionProgress;
+  /** The small line above the mission: the day number and its short title. */
+  label?: string;
 }) {
   return (
     <div className="mission">
-      <div className="mission-label">DAILY MISSION</div>
+      <div className="mission-label">{label}</div>
       <div className="mission-title">{missionTitle(mission)}</div>
       <div className="chips">
         {missionChips(mission, progress).map((chip) => (
@@ -106,6 +109,33 @@ export function MissionBar({
           </span>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Dev mode only: pick any catalog day to practice. Nothing played here is ever scored. */
+export function DayPicker({
+  days,
+  selected,
+  onPick,
+}: {
+  days: readonly { id: string; title: string }[];
+  selected: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div className="daypicker" role="group" aria-label="Practice day">
+      {days.map((day) => (
+        <button
+          key={day.id}
+          type="button"
+          title={day.title}
+          className={`btn${day.id === selected ? ' sel' : ''}`}
+          onClick={() => onPick(day.id)}
+        >
+          {day.id}
+        </button>
+      ))}
     </div>
   );
 }
@@ -132,7 +162,7 @@ export function ToolBar({
             key={`${slot.tool}-${i}`}
             type="button"
             className={classes.join(' ')}
-            disabled={disabled || slot.placed}
+            disabled={disabled}
             onClick={() => onPick(slot.tool)}
           >
             <span className={`icon i-${slot.tool}`} />
@@ -148,14 +178,12 @@ export function ToolBar({
 export function ContextRow({
   tool,
   orientation,
-  windDir,
   onCancel,
   onToggleOrientation,
   onWind,
 }: {
   tool: ToolKind;
   orientation: 'h' | 'v';
-  windDir: Direction | null;
   onCancel: () => void;
   onToggleOrientation: () => void;
   onWind: (dir: Direction) => void;
@@ -175,7 +203,7 @@ export function ContextRow({
           <button
             key={dir}
             type="button"
-            className={`btn dir${windDir === dir ? ' sel' : ''}`}
+            className="btn dir"
             aria-label={`Wind ${dir}`}
             onClick={() => onWind(dir)}
           >

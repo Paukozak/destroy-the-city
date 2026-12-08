@@ -13,7 +13,9 @@ retro-90s tone.
 
 ## Try it
 
-Demo post: (link added after the demo post is created)
+Subreddit: [r/destroy_the_city_dev](https://www.reddit.com/r/destroy_the_city_dev/)
+
+Demo post (Day 003, play it here): https://www.reddit.com/r/destroy_the_city_dev/comments/1yfgk5h/destroy_the_city_day_003_across_the_road/
 
 ## How to play
 

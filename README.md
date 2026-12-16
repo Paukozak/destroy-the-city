@@ -1,5 +1,10 @@
 # Destroy the City
 
+<p align="center">
+  <a href="README.md"><img src="https://img.shields.io/badge/ENGLISH-E84A7F?style=for-the-badge" alt="English"></a>
+  <a href="README.es.md"><img src="https://img.shields.io/badge/ESPA%C3%91OL-0E0E12?style=for-the-badge" alt="Español"></a>
+</p>
+
 **A new pixel city every day. Three tools. One chance to plan the perfect chain reaction.**
 
 Destroy the City is a daily puzzle game that lives inside a Reddit post. Each day you get a
